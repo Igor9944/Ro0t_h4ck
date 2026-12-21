@@ -1,17 +1,24 @@
 # Architecture
 
-Ro0t_CLI utilise un workspace Cargo modulaire.
+Ro0t_CLI utilise un workspace Cargo modulaire. Ce document décrit l'architecture
+actuelle; les futures crates ne sont pas déclarées tant qu'elles n'ont pas de
+fonctionnalité réelle.
 
-- `apps/ro0t`: bootstrap exécutable et journalisation.
-- `r4-cli`: interface Clap.
-- `r4-tui`: interface Ratatui prévue autour du noyau partagé.
-- `r4-domain`: modèles normalisés et validation de portée.
-- `r4-core`: orchestration et cycle de vie.
-- `r4-platform`: détection de plateforme et capacités.
-- `r4-network`: moteurs réseau indépendants.
-- `r4-common`: utilitaires transverses.
+- `apps/ro0t`: bootstrap exécutable, confirmation et rendu des événements.
+- `r4-cli`: arguments Clap typés.
+- `r4-tui`: réservé à la future TUI; aucun écran n'est encore fourni.
+- `r4-domain`: modèles, sélection de ports et validation des cibles.
+- `r4-core`: validation, préparation et cycle de vie du scan.
+- `r4-platform`: détection OS, capacités constatées et inventaire des interfaces.
+- `r4-network`: moteur TCP Connect loopback-only et résultats typés.
+- `r4-common`: aucun utilitaire partagé n'est requis à ce stade.
 
-Les interfaces ne doivent pas contenir les règles de scan. Elles utilisent les
-contrats du noyau afin que CLI, TUI et futures interfaces produisent les mêmes
-résultats.
+Le noyau ne délègue pas à Nmap ou à un autre scanner. `r4-network` refuse les
+cibles hors loopback, même si une autre interface l'appelle directement. Les
+connexions utilisent Tokio; les événements sont envoyés via des canaux bornés.
+Les limites actuelles sont 1 024 ports sélectionnés, 64 connexions simultanées
+et 30 secondes par timeout maximal.
+
+L'énumération des interfaces est informative : elle affiche ce que le système
+expose mais n'envoie aucune sonde vers les autres machines du sous-réseau.
 

@@ -1,52 +1,132 @@
-use clap::{Parser, Subcommand};
+//! Command-line argument types for Ro0t_CLI.
 
+use clap::{Parser, Subcommand, ValueEnum};
+use std::net::IpAddr;
+
+/// Parsed application arguments.
 #[derive(Debug, Parser)]
 #[command(name = "ro0t_cli")]
-#[command(about = "Scanner réseau autonome écrit en Rust")]
+#[command(about = "Scanner réseau Rust — les sondes actives sont limitées à localhost")]
 pub struct Cli {
+    /// Application command.
     #[command(subcommand)]
     pub command: Commands,
 }
 
 impl Cli {
+    /// Parse process arguments.
     pub fn parse_args() -> Self {
         <Self as Parser>::parse()
     }
 }
 
+/// Available commands.
 #[derive(Debug, Subcommand)]
 pub enum Commands {
-    /// Inspecter les capacités et le diagnostic de la plateforme
+    /// Afficher les capacités réellement vérifiées
     Doctor,
-    /// Rechercher des hôtes dans une portée explicitement autorisée
+    /// Lister les interfaces locales ou sonder des ports de localhost
     Discover {
-        /// Adresse IP ou plage CIDR
-        target: String,
-    },
-    /// Construire ou préparer une opération de scan
-    Scan {
-        /// Adresse IP ou plage CIDR
+        /// Cible IPv4/IPv6 loopback uniquement; sans cible, liste les interfaces
         #[arg(long)]
-        target: String,
-        /// Famille de scan demandée
+        target: Option<IpAddr>,
+        /// Ports à vérifier sur la cible loopback
+        #[arg(long, default_value = "22,80,443,8080")]
+        ports: String,
+        /// Confirmer explicitement le plan affiché
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Tester des ports TCP sur localhost
+    Scan {
+        /// Adresse loopback (127.0.0.0/8 ou ::1); les autres cibles sont refusées
+        #[arg(long)]
+        target: IpAddr,
+        /// Type d'analyse
         #[arg(long, value_enum, default_value_t = ScanKind::Ports)]
         kind: ScanKind,
+        /// Profil Quick ou Standard; Custom utilise --ports
+        #[arg(long, value_enum, default_value_t = ProfileArg::Quick)]
+        profile: ProfileArg,
+        /// Liste ou plages de ports (ex. 22,80,8000-8010)
+        #[arg(long)]
+        ports: Option<String>,
+        /// Délai par port en millisecondes
+        #[arg(long, default_value_t = 800)]
+        timeout_ms: u64,
+        /// Nombre maximal de connexions simultanées (maximum 64)
+        #[arg(long, default_value_t = 16)]
+        concurrency: usize,
+        /// Confirmer explicitement le plan affiché
+        #[arg(long)]
+        yes: bool,
     },
-    /// Afficher l'historique des scans
+    /// Afficher l'historique (persistance non implémentée)
     History,
-    /// Afficher les rapports disponibles
+    /// Afficher les rapports (export non implémenté)
     Reports,
-    /// Afficher les paramètres
+    /// Afficher les paramètres (configuration non implémentée)
     Settings,
-    /// Démarrer l'interface terminal
+    /// Ouvrir l'interface terminal (TUI non implémentée)
     Tui,
 }
 
-#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+/// Scan families exposed by the CLI.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
 pub enum ScanKind {
+    /// TCP Connect (localhost only).
     Ports,
+    /// Service probing (not implemented).
     Services,
+    /// OS fingerprinting (not implemented).
     Os,
+    /// Vulnerability assessment (not implemented).
     Vulnerabilities,
+    /// Complete audit (not implemented).
     Complete,
+}
+
+/// User-facing port-selection presets.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
+pub enum ProfileArg {
+    /// A small, common local-service set.
+    Quick,
+    /// A larger but still bounded common local-service set.
+    Standard,
+    /// Explicit ports supplied with `--ports`.
+    Custom,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn parses_loopback_tcp_scan_options() {
+        let cli = Cli::try_parse_from([
+            "ro0t_cli",
+            "scan",
+            "--target",
+            "127.0.0.1",
+            "--ports",
+            "22,80-81",
+            "--yes",
+        ])
+        .unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Commands::Scan {
+                target: IpAddr::V4(_),
+                yes: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn rejects_non_ip_target_at_argument_parsing() {
+        assert!(Cli::try_parse_from(["ro0t_cli", "scan", "--target", "example.org",]).is_err());
+    }
 }

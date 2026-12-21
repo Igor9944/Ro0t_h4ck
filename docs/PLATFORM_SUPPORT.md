@@ -5,10 +5,10 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | Fonctionnalité | Implémentée | Testée | Linux | Windows | macOS |
 |---|---|---|---|---|---|
 | Workspace / CLI | PARTIAL | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
-| Détection de plateforme | PARTIAL | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
-| TCP Connect | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Inventaire d'interfaces et sous-réseaux | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
+| TCP Connect loopback | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
+| Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | UDP | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Découverte réseau | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | SYN/ACK/FIN/NULL/Xmas | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Détection de services | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Empreinte OS | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -16,4 +16,10 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | TUI | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | SQLite | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | NVIDIA | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+
+`network-interface` rapporte le nom, l'index, l'adresse MAC si disponible, les
+adresses IP et les sous-réseaux déduits des masques système. Les états
+opérationnels (UP/DOWN) ne sont pas fournis par cette interface et ne sont donc
+pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
+`127.0.0.0/8` et `::1`; l'API du moteur rejette toute autre adresse.
 

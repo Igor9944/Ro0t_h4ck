@@ -5,3 +5,7 @@ edition = "2024"
 
 [dependencies]
 r4-domain = { path = "../r4-domain" }
+r4-network = { path = "../r4-network" }
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true

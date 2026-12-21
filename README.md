@@ -169,6 +169,10 @@ Le mode guidé ne doit pas masquer les limites techniques. Le mode avancé ne do
 
 Identifier les hôtes accessibles dans un périmètre donné.
 
+Dans la version actuelle, `discover` liste uniquement les interfaces locales,
+leurs adresses et leurs sous-réseaux. Il n'envoie pas de sondes aux hôtes du
+LAN. Le contrôle TCP actif est restreint à localhost.
+
 Fonctions prévues :
 
 - détection des interfaces réseau locales ;
@@ -188,6 +192,11 @@ La découverte ne garantit pas que tous les appareils seront visibles. Les VLAN,
 ### 5.2. Scan de ports — Port Scanning
 
 Identifier les ports et leur état sur une cible autorisée.
+
+**Limite de la version actuelle :** le moteur TCP Connect ne sonde que
+`127.0.0.0/8` et `::1`. Il n'exécute pas de scans sur les hôtes ou sous-réseaux
+distants. Les profils Quick, Standard et Custom affichent leurs ports avant
+confirmation.
 
 Fonctions prévues :
 
@@ -300,6 +309,10 @@ Les profils sont au cœur de l'expérience utilisateur. Ils doivent proposer des
 
 Le nom d'un profil ne garantit pas une couverture identique sur toutes les plateformes. Le plan affichera les moteurs réellement disponibles avant le lancement.
 
+Dans la version actuelle, Quick, Standard et Custom sont disponibles pour des
+ports TCP de localhost uniquement. Les profils Discovery de LAN, Full TCP,
+UDP, Services et Complete Audit restent des objectifs.
+
 ### Exemple de parcours guidé
 
 1. L'utilisateur sélectionne **Port Scanning**.
@@ -317,15 +330,11 @@ Le nom d'un profil ne garantit pas une couverture identique sur toutes les plate
 
 Ro0t_CLI est prévu pour fonctionner de deux manières complémentaires.
 
-### 7.1. Interface interactive — TUI
+### 7.1. Interface interactive — TUI prévue
 
-L'utilisateur lance simplement l'application :
-
-```bash
-ro0t_cli
-```
-
-Le menu interactif permet ensuite de naviguer entre les fonctionnalités.
+La TUI n'est pas encore implémentée. Lancer `ro0t_cli` sans sous-commande
+affiche l'aide de Clap; la navigation au clavier et le tableau de bord restent
+sur la roadmap.
 
 Exemple de menu cible :
 
@@ -362,7 +371,7 @@ Exemple de menu cible :
 
 Les utilisateurs qui préfèrent écrire directement leurs commandes pourront accéder aux fonctions par des sous-commandes.
 
-Syntaxe envisagée :
+Commandes disponibles dans la version actuelle :
 
 ```bash
 # Afficher l'aide
@@ -371,32 +380,32 @@ ro0t_cli --help
 # Vérifier l'environnement
 ro0t_cli doctor
 
-# Découvrir les hôtes d'un réseau autorisé
-ro0t_cli discover --target 192.0.2.0/24
+# Lister les interfaces et sous-réseaux locaux (sans envoyer de sonde)
+ro0t_cli discover
 
-# Effectuer un scan de ports sur une cible autorisée
-ro0t_cli scan ports --target 192.0.2.10 --profile standard
+# Vérifier quelques ports TCP sur localhost après confirmation
+ro0t_cli scan --target 127.0.0.1 --kind ports --profile quick
 
-# Identifier les services
-ro0t_cli scan services --target 192.0.2.10
+# Même vérification avec ports choisis
+ro0t_cli scan --target 127.0.0.1 --kind ports --ports 22,80,8000-8010
 
-# Estimer le système d'exploitation
-ro0t_cli scan os --target 192.0.2.10
+# Sonde locale explicite en mode non interactif
+ro0t_cli discover --target 127.0.0.1 --ports 22,80,443 --yes
 
-# Évaluer les vulnérabilités avec les contrôles disponibles
-ro0t_cli scan vulnerabilities --target 192.0.2.10
+# Aide des commandes et profils
+ro0t_cli scan --help
 
 # Consulter l'historique
 ro0t_cli history
 
-# Consulter les rapports
-ro0t_cli reports list
+# Les fonctions pas encore développées retournent une erreur explicite
+ro0t_cli scan --target 127.0.0.1 --kind services
 
 # Accéder aux paramètres
 ro0t_cli settings
 ```
 
-**Important :** ces commandes définissent l'interface utilisateur souhaitée. Leur disponibilité dépend de l'avancement réel du développement. Utiliser une adresse de documentation ou un réseau de laboratoire dans les exemples ; remplacer la cible uniquement par un système ou un réseau dont on a l'autorisation explicite d'effectuer l'analyse.
+**Limite de sécurité actuelle :** les sondes actives sont acceptées uniquement sur `127.0.0.0/8` et `::1`. Les scans d'autres machines ou de sous-réseaux ne sont pas disponibles. `discover` sans cible ne transmet aucun paquet : il liste les interfaces et sous-réseaux configurés localement. Les fonctions de services, OS, vulnérabilités, historique, rapports et TUI ne sont pas implémentées et signalent explicitement leur indisponibilité.
 
 ### 7.3. Paramètres d'une analyse
 
@@ -404,7 +413,7 @@ Selon le moteur et le profil sélectionnés, les paramètres pourront inclure :
 
 | Paramètre | Description |
 |---|---|
-| Target | Adresse IP, nom d'hôte ou plage autorisée |
+| Target | Adresse IP loopback uniquement pour les sondes actives |
 | Profile | Profil prédéfini ou personnalisé |
 | Ports | Ports ou plages de ports à examiner |
 | Protocol | TCP, UDP ou protocole pris en charge |
@@ -415,17 +424,19 @@ Selon le moteur et le profil sélectionnés, les paramètres pourront inclure :
 | Interface | Interface réseau à utiliser, si nécessaire |
 | Output | Format et emplacement du rapport |
 
-Toutes les options ne seront pas disponibles pour tous les moteurs ou systèmes d'exploitation.
+La version actuelle ne résout pas les noms d'hôtes et n'accepte pas les plages CIDR pour les sondes actives. Les opérations réseau sont limitées à l'adresse loopback.
 
 ---
 
 ## 8. Exemples d'utilisation
 
-Les scénarios suivants décrivent l'expérience attendue. Ils ne constituent pas une garantie que les fonctionnalités sont déjà disponibles dans la version actuelle.
+Les scans d'autres hôtes décrits ci-dessous sont des objectifs futurs, pas des capacités présentes. Dans cette version, la découverte énumère uniquement les interfaces locales et les sondes TCP ciblent exclusivement localhost.
 
 ### Scénario A — Découvrir les appareils de son laboratoire
 
-**Objectif :** obtenir une liste des appareils accessibles dans un réseau de test que l'utilisateur administre.
+**Objectif futur :** obtenir une liste d'appareils accessibles dans un réseau de laboratoire.
+
+**Disponible aujourd'hui :** `ro0t_cli discover` affiche les interfaces et sous-réseaux présents sur la machine, sans sondes actives sur le LAN.
 
 Parcours :
 
@@ -440,7 +451,9 @@ Parcours :
 
 ### Scénario B — Trouver les ports accessibles d'une machine
 
-**Objectif :** connaître les ports accessibles sur un serveur de laboratoire.
+**Objectif futur :** connaître les ports accessibles sur un serveur de laboratoire distant.
+
+**Disponible aujourd'hui :** analyser des ports TCP sur `127.0.0.1` ou `::1` uniquement.
 
 Parcours :
 
@@ -484,11 +497,13 @@ Le briefing est une aide à l'interprétation. Les résultats techniques origina
 
 ### CLI — simplicité et automatisation
 
-La CLI permet d'exécuter des actions depuis le terminal, d'utiliser les paramètres détaillés, de consulter l'historique et, à terme, d'intégrer Ro0t_CLI dans des workflows autorisés.
+La CLI permet d'exécuter le diagnostic, d'afficher l'inventaire local et de
+sonder les ports TCP de localhost. Historique, rapports et analyses avancées
+ne sont pas encore disponibles.
 
-### TUI — visualisation et accompagnement
+### TUI — prévue, pas encore implémentée
 
-La TUI doit proposer :
+La future TUI doit proposer :
 
 - un tableau de bord ;
 - une navigation au clavier ;
@@ -521,7 +536,9 @@ Les animations ne doivent pas ralentir le scan. Une sortie statique doit rester 
 
 ## 10. Résultats, historique et rapports
 
-Les résultats doivent être structurés et conservés localement dans une base SQLite.
+Les résultats sont actuellement normalisés en mémoire et affichés dans le
+terminal. La persistance SQLite et la génération de rapports ne sont pas encore
+implémentées.
 
 ### Informations à conserver
 
@@ -739,21 +756,22 @@ Cette section devra être mise à jour à chaque version publiée.
 | Domaine | Objectif | État |
 |---|---|---|
 | Architecture Rust | Cargo Workspace et contrats entre modules | Partiel — workspace compilé |
-| CLI | Commandes, aide et diagnostic | Partiel — `doctor` vérifié sous Windows |
-| TUI | Dashboard et navigation | À implémenter / vérifier |
+| CLI | Diagnostic, inventaire et TCP loopback | Partiel — vérifié sous Windows |
+| TUI | Dashboard et navigation | Non commencé |
 | Animations | Progression réelle et spinners | À implémenter / vérifier |
-| Network Discovery | Découverte d'hôtes | À implémenter / vérifier |
-| TCP Scanner | Analyse TCP | À implémenter / vérifier |
-| UDP Scanner | Analyse UDP | À implémenter / vérifier |
-| Service Detection | Identification des services | À implémenter / vérifier |
-| OS Fingerprinting | Empreintes système | À implémenter / vérifier |
-| Vulnerability Assessment | Évaluation non destructive | À implémenter / vérifier |
-| SQLite | Historique et persistance | À implémenter / vérifier |
-| Reports | Exports JSON, HTML, TXT | À implémenter / vérifier |
-| NVIDIA AI | Briefings post-scan | À implémenter / vérifier |
-| Linux | Compatibilité testée | À vérifier |
-| Windows | Compatibilité testée | Foundation vérifiée |
-| macOS | Compatibilité testée | À vérifier |
+| Interfaces et sous-réseaux | Inventaire local, sans sondes LAN | Implémenté — vérifié sous Windows |
+| Network Discovery active | Hôtes du LAN | Non implémenté; probes non-loopback refusées |
+| TCP Connect | Ports TCP de localhost | Implémenté — tests locaux vérifiés sous Windows |
+| UDP Scanner | Analyse UDP | Non implémenté |
+| Service Detection | Identification des services | Non implémenté |
+| OS Fingerprinting | Empreintes système | Non implémenté |
+| Vulnerability Assessment | Évaluation non destructive | Non implémenté |
+| SQLite | Historique et persistance | Non implémenté |
+| Reports | Exports JSON, HTML, TXT | Non implémenté |
+| NVIDIA AI | Briefings post-scan | Non implémenté |
+| Linux | Compatibilité testée | Non testé |
+| Windows | Compatibilité testée | CLI, interfaces et TCP loopback vérifiés |
+| macOS | Compatibilité testée | Non testé |
 
 Les statuts devront évoluer uniquement sur la base d'implémentations et de tests réels : **Non commencé**, **En cours**, **Partiel**, **Implémenté**, **Vérifié**.
 
@@ -772,16 +790,15 @@ Les statuts devront évoluer uniquement sur la base d'implémentations et de tes
 
 ### Phase 1 — Découverte réseau
 
-- Détection des interfaces.
-- Identification des sous-réseaux.
-- Découverte d'hôtes dans un laboratoire.
-- Stockage des résultats.
+- [x] Inventaire local des interfaces et calcul des sous-réseaux.
+- [ ] Découverte active d'hôtes distants (non disponible dans la version actuelle).
+- [ ] Stockage des résultats.
 
 ### Phase 2 — Scan de ports
 
-- TCP Connect.
-- Classification des états.
-- Gestion des ports et profils.
+- [x] TCP Connect loopback-only.
+- [x] Classification des états observés.
+- [x] Profils Quick, Standard et Custom pour localhost.
 - Méthodes reposant sur les paquets bruts selon les capacités de la plateforme.
 - UDP.
 
@@ -852,9 +869,14 @@ l'utilisateur lambda peut toutefois essayer la CLI depuis les sources.
 
 1. Installer **Git** depuis <https://git-scm.com/download/win>.
 2. Installer **Rust** depuis <https://rustup.rs/> puis rouvrir PowerShell.
-3. Télécharger ou cloner le projet.
-4. Ouvrir PowerShell dans le dossier `Ro0t_h4ck CLI`.
-5. Compiler et lancer l'application :
+3. Cloner le projet, puis entrer dans le dossier :
+
+```powershell
+git clone https://github.com/Igor9944/Ro0t_h4ck.git
+Set-Location .\Ro0t_h4ck
+```
+
+4. Compiler et lancer l'application :
 
 ```powershell
 cargo build --release -p ro0t_cli
@@ -867,15 +889,9 @@ Le fichier exécutable est ensuite disponible ici :
 target\release\ro0t_cli.exe
 ```
 
-Pour lancer l'application depuis n'importe quel dossier, l'utilisateur peut
-ajouter ce dossier à son `PATH`, après avoir décidé lui-même de cette
-modification :
-
-```powershell
-$exe = (Resolve-Path ".\target\release\ro0t_cli.exe").Path
-Copy-Item $exe "$env:LOCALAPPDATA\Microsoft\WindowsApps\ro0t_cli.exe"
-ro0t_cli doctor
-```
+Pour utiliser l'application, lancer `.\target\release\ro0t_cli.exe` depuis le
+dossier du projet. Aucun installeur ni paquet précompilé n'est publié pour le
+moment.
 
 ### Linux
 
@@ -904,6 +920,16 @@ Les outils Xcode Command Line Tools peuvent être nécessaires :
 ```bash
 xcode-select --install
 ```
+
+### Documentation technique actuelle
+
+- [Démarrage rapide](docs/GETTING_STARTED.md)
+- [Référence CLI](docs/CLI_REFERENCE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Découverte réseau](docs/NETWORK_DISCOVERY.md)
+- [TCP Connect](docs/TCP_SCANNING.md)
+- [Modèle de sécurité](docs/SECURITY_MODEL.md)
+- [Support plateforme](docs/PLATFORM_SUPPORT.md)
 
 ### Vérifications pour les développeurs
 
