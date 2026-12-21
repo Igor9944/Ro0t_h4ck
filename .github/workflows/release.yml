@@ -93,7 +93,7 @@ jobs:
             archive: ro0t-linux-arm64
             binary: ro0t
           - platform: macos-x64
-            runner: macos-15-intel
+            runner: macos-13
             target: x86_64-apple-darwin
             archive: ro0t-macos-x64
             binary: ro0t
