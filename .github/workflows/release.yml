@@ -18,8 +18,8 @@ jobs:
           git config --global protocol.version 2
           git init
           git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.sha }}
-          git checkout ${{ github.sha }}
+          git fetch origin ${{ github.ref_name }}
+          git checkout FETCH_HEAD
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -108,8 +108,8 @@ jobs:
           git config --global protocol.version 2
           git init
           git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.sha }}
-          git checkout ${{ github.sha }}
+          git fetch origin ${{ github.ref_name }}
+          git checkout FETCH_HEAD
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -179,8 +179,8 @@ jobs:
           git config --global protocol.version 2
           git init
           git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.sha }}
-          git checkout ${{ github.sha }}
+          git fetch origin ${{ github.ref_name }}
+          git checkout FETCH_HEAD
 
       - name: Download platform archives
         uses: actions/download-artifact@v4
