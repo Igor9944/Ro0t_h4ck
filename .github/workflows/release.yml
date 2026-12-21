@@ -14,12 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        run: |
-          git config --global protocol.version 2
-          git init
-          git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.ref_name }}
-          git checkout FETCH_HEAD
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -104,12 +101,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source
-        run: |
-          git config --global protocol.version 2
-          git init
-          git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.ref_name }}
-          git checkout FETCH_HEAD
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -175,12 +169,9 @@ jobs:
       contents: write
     steps:
       - name: Check out source
-        run: |
-          git config --global protocol.version 2
-          git init
-          git remote add origin https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
-          git fetch origin ${{ github.ref_name }}
-          git checkout FETCH_HEAD
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: Download platform archives
         uses: actions/download-artifact@v4
