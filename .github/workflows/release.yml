@@ -13,16 +13,14 @@ jobs:
     name: Verify source and package
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git SHA-256
-        run: git config --global protocol.version 2 && git config --global extensions.objectFormat sha256
       - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: extensions.objectFormat
-          GIT_CONFIG_VALUE_0: sha256
+        run: |
+          git config --global protocol.version 2
+          git config --global extensions.objectFormat sha256
+          git init
+          git remote add origin https://github.com/${{ github.repository }}.git
+          git fetch origin ${{ github.sha }}
+          git checkout ${{ github.sha }}
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -106,16 +104,14 @@ jobs:
             binary: ro0t
     runs-on: ${{ matrix.runner }}
     steps:
-      - name: Configure Git SHA-256
-        run: git config --global protocol.version 2 && git config --global extensions.objectFormat sha256
       - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: extensions.objectFormat
-          GIT_CONFIG_VALUE_0: sha256
+        run: |
+          git config --global protocol.version 2
+          git config --global extensions.objectFormat sha256
+          git init
+          git remote add origin https://github.com/${{ github.repository }}.git
+          git fetch origin ${{ github.sha }}
+          git checkout ${{ github.sha }}
 
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -180,16 +176,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Configure Git SHA-256
-        run: git config --global protocol.version 2 && git config --global extensions.objectFormat sha256
       - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-        env:
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: extensions.objectFormat
-          GIT_CONFIG_VALUE_0: sha256
+        run: |
+          git config --global protocol.version 2
+          git config --global extensions.objectFormat sha256
+          git init
+          git remote add origin https://github.com/${{ github.repository }}.git
+          git fetch origin ${{ github.sha }}
+          git checkout ${{ github.sha }}
 
       - name: Download platform archives
         uses: actions/download-artifact@v4
