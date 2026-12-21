@@ -68,6 +68,9 @@ async function extractArchive(archivePath, destination, binaryName) {
   }
 
   const binaryPath = path.join(destination, binaryName);
+  if (process.platform !== "win32") {
+    await fs.chmod(binaryPath, 0o755);
+  }
   const stat = await fs.lstat(binaryPath).catch(() => null);
   if (!stat || !stat.isFile() || stat.size === 0 || stat.size > MAX_ARCHIVE_BYTES) {
     throw new Error(`Extracted binary ${binaryName} is missing, not a regular file, empty, or oversized.`);
