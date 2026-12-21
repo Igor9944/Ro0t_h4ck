@@ -1,14 +1,18 @@
 use anyhow::{Context, bail};
 use clap::Parser;
-use r4_cli::{Cli, Commands, ProfileArg, ScanKind};
+use r4_cli::{Cli, Commands, ProfileArg, ReportFormatArg, ScanKind};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
 use r4_domain::{ScanEvent, ScanEventKind, ScanPlan, ScanProfile, parse_ports};
 use r4_platform::{
     CapabilityReport, CapabilityStatus, NetworkBackend, RuntimePlatform, list_interfaces,
 };
+use r4_report::{ReportFormat, write_new};
+use r4_storage::{Database, ScanRecord};
 use std::{
     io::{self, IsTerminal, Write},
     net::IpAddr,
+    path::PathBuf,
+    process::Command,
 };
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
@@ -46,8 +50,18 @@ pub async fn run() -> anyhow::Result<()> {
             let (ports, profile) = select_ports(profile, ports.as_deref())?;
             run_tcp_scan(target, ports, profile, timeout_ms, concurrency, yes).await
         }
-        Commands::History => bail!("history n'est pas disponible: SQLite n'est pas implémentée"),
-        Commands::Reports => bail!("reports n'est pas disponible: aucun export n'est implémenté"),
+        Commands::History { last, compare } => match compare {
+            Some(ids) if ids.len() == 2 => compare_scans(ids[0], ids[1]),
+            Some(_) => bail!("--compare nécessite exactement deux Scan ID"),
+            None => show_history(last),
+        },
+        Commands::Results { scan } => show_results(scan),
+        Commands::Reports {
+            scan,
+            format,
+            output,
+        } => export_report(scan, format, output),
+        Commands::Update => check_for_updates(),
         Commands::Settings => {
             bail!("settings n'est pas disponible: la configuration TOML n'est pas implémentée")
         }
@@ -55,9 +69,64 @@ pub async fn run() -> anyhow::Result<()> {
     }
 }
 
+fn check_for_updates() -> anyhow::Result<()> {
+    let response = Command::new("curl")
+        .args([
+            "--silent",
+            "--show-error",
+            "--location",
+            "--max-time",
+            "10",
+            "--write-out",
+            "\n%{http_code}",
+            "https://registry.npmjs.org/ro0t-cli/latest",
+        ])
+        .output()
+        .context("la vérification nécessite curl, introuvable dans PATH")?;
+    if !response.status.success() {
+        bail!(
+            "impossible de joindre le registre npm via curl: {}",
+            String::from_utf8_lossy(&response.stderr).trim()
+        );
+    }
+
+    let response_text = String::from_utf8_lossy(&response.stdout);
+    let (body, status) = response_text
+        .rsplit_once('\n')
+        .context("réponse du registre npm incomplète")?;
+    match status.trim() {
+        "200" => {}
+        "404" => bail!("ro0t-cli n'est pas encore publié sur npm"),
+        status => bail!("le registre npm a répondu avec le code HTTP {status}"),
+    }
+
+    let metadata: serde_json::Value = serde_json::from_str(body).context("réponse npm invalide")?;
+    let latest = metadata
+        .get("version")
+        .and_then(serde_json::Value::as_str)
+        .filter(|version| !version.is_empty())
+        .context("la réponse npm ne contient pas de version")?;
+    let current = env!("CARGO_PKG_VERSION");
+
+    println!("{}", update_message(current, latest));
+    Ok(())
+}
+
+fn update_message(current: &str, latest: &str) -> String {
+    if latest == current {
+        format!("ro0t {current} est à jour.")
+    } else {
+        format!(
+            "Version npm disponible : {latest} (version actuelle : {current}).\n\
+             Mettez à jour avec : npm update -g ro0t-cli\n\
+             Aucune mise à jour n'a été installée automatiquement."
+        )
+    }
+}
+
 fn doctor() -> anyhow::Result<()> {
     let platform = RuntimePlatform::detect();
-    println!("RO0T_CLI — SYSTEM DIAGNOSTICS");
+    println!("RO0T — SYSTEM DIAGNOSTICS");
     println!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     println!();
     println!("PLATFORM");
@@ -96,8 +165,8 @@ fn doctor() -> anyhow::Result<()> {
     println!("STORAGE");
     print_line(
         "SQLite",
-        CapabilityStatus::NotImplemented,
-        Some("no database is initialized".to_owned()),
+        CapabilityStatus::Implemented,
+        Some("versioned local schema; initialized on first scan/history/report command".to_owned()),
     );
     println!();
     println!("AI");
@@ -222,6 +291,7 @@ async fn run_tcp_scan(
     };
     let session = prepare_tcp_scan(&plan).context("scan plan rejected")?;
     confirm_plan(&plan, confirmed)?;
+    let (database_path, mut database) = open_database().context("unable to open scan database")?;
 
     println!();
     println!("Plan confirmé — sonde TCP Connect vers localhost uniquement.");
@@ -237,6 +307,7 @@ async fn run_tcp_scan(
     );
     println!("Timeout     : {} ms", plan.timeout_ms);
     println!("Concurrence : {}", plan.max_concurrency);
+    println!("Base SQLite : {}", database_path.display());
     println!("Progression : événements reçus du moteur\n");
 
     let (events_tx, mut events_rx) = mpsc::channel::<ScanEvent>(2048);
@@ -270,7 +341,7 @@ async fn run_tcp_scan(
         }
     });
 
-    let scan = execute_tcp_scan(session, plan, events_tx, cancel_rx);
+    let scan = execute_tcp_scan(session, plan, &mut database, events_tx, cancel_rx);
     tokio::pin!(scan);
     let interrupt = tokio::signal::ctrl_c();
     tokio::pin!(interrupt);
@@ -294,6 +365,7 @@ async fn run_tcp_scan(
 
     println!();
     println!("Résultat : {:?}", session.state);
+    println!("Scan ID  : {}", session.id);
     println!("Hôtes    : {}", report.target);
     println!("Ports observés : {}", report.results.len());
     if report.cancelled {
@@ -302,6 +374,177 @@ async fn run_tcp_scan(
         println!("Durée : {} ms.", report.elapsed_ms);
     }
     Ok(())
+}
+
+fn show_history(limit: usize) -> anyhow::Result<()> {
+    let (path, database) = open_database().context("unable to open scan database")?;
+    println!("Historique — {}", path.display());
+    let scans = database.list_scans(limit)?;
+    if scans.is_empty() {
+        println!("Aucun scan enregistré.");
+        return Ok(());
+    }
+
+    for scan in scans {
+        println!(
+            "{}  {}  {:?}  {:?}  {} observation(s) / {} port(s) sélectionné(s)  {} ms",
+            scan.id,
+            scan.target,
+            scan.state,
+            scan.profile,
+            scan.ports.len(),
+            scan.selected_ports.len(),
+            scan.elapsed_ms
+        );
+    }
+    Ok(())
+}
+
+fn compare_scans(first_id: Uuid, second_id: Uuid) -> anyhow::Result<()> {
+    let (path, database) = open_database().context("unable to open scan database")?;
+    let first = database
+        .get_scan(first_id)?
+        .with_context(|| format!("scan {first_id} not found in {}", path.display()))?;
+    let second = database
+        .get_scan(second_id)?
+        .with_context(|| format!("scan {second_id} not found in {}", path.display()))?;
+    if first.target != second.target {
+        bail!("les deux scans doivent cibler la même adresse loopback");
+    }
+
+    println!("Comparaison TCP — cible {}", first.target);
+    println!("Ancien : {} ({:?})", first.id, first.state);
+    println!("Récent : {} ({:?})", second.id, second.state);
+    let ports = first
+        .selected_ports
+        .iter()
+        .chain(second.selected_ports.iter())
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>();
+    for port in ports {
+        println!(
+            "{port}: {} -> {}",
+            comparison_status(&first, port),
+            comparison_status(&second, port)
+        );
+    }
+    Ok(())
+}
+
+fn comparison_status(scan: &ScanRecord, port: u16) -> String {
+    if let Some(result) = scan.ports.iter().find(|result| result.port == port) {
+        format!("{:?}", result.status)
+    } else if scan.selected_ports.contains(&port) {
+        "Non observé".to_owned()
+    } else {
+        "Non sélectionné".to_owned()
+    }
+}
+
+fn show_results(scan_id: Uuid) -> anyhow::Result<()> {
+    let (path, database) = open_database().context("unable to open scan database")?;
+    let scan = database
+        .get_scan(scan_id)?
+        .with_context(|| format!("scan {scan_id} not found in {}", path.display()))?;
+    print_scan_record(&scan);
+    Ok(())
+}
+
+fn print_scan_record(scan: &ScanRecord) {
+    println!("Identifiant : {}", scan.id);
+    println!("Cible       : {}", scan.target);
+    println!("Profil      : {:?}", scan.profile);
+    println!("État        : {:?}", scan.state);
+    println!("Durée       : {} ms", scan.elapsed_ms);
+    println!("Ports       : {} sélectionné(s)", scan.selected_ports.len());
+    println!(
+        "Sélection   : {}",
+        scan.selected_ports
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    println!("Observés    : {}", scan.ports.len());
+    for result in &scan.ports {
+        println!(
+            "  {}:{} {:?} ({} ms)",
+            result.target, result.port, result.status, result.elapsed_ms
+        );
+    }
+}
+
+fn export_report(scan_id: Uuid, format: ReportFormatArg, output: PathBuf) -> anyhow::Result<()> {
+    let (database_path, database) = open_database().context("unable to open scan database")?;
+    let scan = database
+        .get_scan(scan_id)?
+        .with_context(|| format!("scan {scan_id} not found in {}", database_path.display()))?;
+    let format = match format {
+        ReportFormatArg::Json => ReportFormat::Json,
+        ReportFormatArg::Text => ReportFormat::Text,
+        ReportFormatArg::Html => ReportFormat::Html,
+    };
+    let path = write_new(&scan, format, &output)?;
+    println!("Rapport créé : {}", path.display());
+    Ok(())
+}
+
+fn open_database() -> anyhow::Result<(PathBuf, Database)> {
+    let path = database_path()?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("unable to create database directory {}", parent.display()))?;
+    }
+    let database = Database::open(&path)
+        .with_context(|| format!("unable to initialize database {}", path.display()))?;
+    Ok((path, database))
+}
+
+fn database_path() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("RO0T_CLI_DB_PATH") {
+        return Ok(PathBuf::from(path));
+    }
+    Ok(default_data_directory()?
+        .join("Ro0t_CLI")
+        .join("roothacker.db"))
+}
+
+#[cfg(windows)]
+fn default_data_directory() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("APPDATA")) {
+        return Ok(PathBuf::from(path));
+    }
+    Ok(std::env::current_dir()?)
+}
+
+#[cfg(target_os = "macos")]
+fn default_data_directory() -> anyhow::Result<PathBuf> {
+    if let Some(home) = std::env::var_os("HOME") {
+        return Ok(PathBuf::from(home)
+            .join("Library")
+            .join("Application Support"));
+    }
+    Ok(std::env::current_dir()?)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn default_data_directory() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
+        && path.is_absolute()
+    {
+        return Ok(path);
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return Ok(PathBuf::from(home).join(".local").join("share"));
+    }
+    Ok(std::env::current_dir()?)
+}
+
+#[cfg(not(any(windows, unix)))]
+fn default_data_directory() -> anyhow::Result<PathBuf> {
+    Ok(std::env::current_dir()?)
 }
 
 fn confirm_plan(plan: &ScanPlan, confirmed: bool) -> anyhow::Result<()> {
@@ -348,6 +591,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn update_check_never_installs_a_new_version() {
+        let current = update_message("0.1.0", "0.1.0");
+        assert!(current.contains("est à jour"));
+
+        let available = update_message("0.1.0", "0.2.0");
+        assert!(available.contains("npm update -g ro0t-cli"));
+        assert!(available.contains("Aucune mise à jour n'a été installée"));
+    }
+
+    #[test]
     fn calculates_ipv4_and_ipv6_capacity_without_enumerating() {
         assert_eq!(address_capacity(24, "192.168.1.1".parse().unwrap()), "256");
         assert_eq!(
@@ -364,5 +617,25 @@ mod tests {
             select_ports(ProfileArg::Quick, Some("22,80")).unwrap(),
             (vec![22, 80], ScanProfile::Custom)
         );
+    }
+
+    #[test]
+    fn comparison_distinguishes_unobserved_from_unselected_ports() {
+        let scan = ScanRecord {
+            id: Uuid::new_v4(),
+            target: "127.0.0.1".parse().unwrap(),
+            profile: ScanProfile::Custom,
+            timeout_ms: 500,
+            max_concurrency: 1,
+            selected_ports: vec![80],
+            started_at_unix_ms: 1,
+            finished_at_unix_ms: 2,
+            elapsed_ms: 1,
+            state: r4_domain::ScanLifecycle::Completed,
+            cancelled: false,
+            ports: Vec::new(),
+        };
+        assert_eq!(comparison_status(&scan, 80), "Non observé");
+        assert_eq!(comparison_status(&scan, 443), "Non sélectionné");
     }
 }

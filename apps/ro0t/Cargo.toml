@@ -2,6 +2,7 @@
 name = "ro0t_cli"
 version = "0.1.0"
 edition = "2024"
+autobins = false
 
 [dependencies]
 r4-cli = { path = "../../crates/r4-cli" }
@@ -9,9 +10,16 @@ r4-core = { path = "../../crates/r4-core" }
 r4-domain = { path = "../../crates/r4-domain" }
 r4-network = { path = "../../crates/r4-network" }
 r4-platform = { path = "../../crates/r4-platform" }
+r4-storage = { path = "../../crates/r4-storage" }
+r4-report = { path = "../../crates/r4-report" }
 anyhow.workspace = true
 clap.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "ro0t"
+path = "src/main.rs"

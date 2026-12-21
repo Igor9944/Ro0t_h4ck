@@ -332,7 +332,7 @@ Ro0t_CLI est prévu pour fonctionner de deux manières complémentaires.
 
 ### 7.1. Interface interactive — TUI prévue
 
-La TUI n'est pas encore implémentée. Lancer `ro0t_cli` sans sous-commande
+La TUI n'est pas encore implémentée. Lancer `ro0t` sans sous-commande
 affiche l'aide de Clap; la navigation au clavier et le tableau de bord restent
 sur la roadmap.
 
@@ -375,37 +375,46 @@ Commandes disponibles dans la version actuelle :
 
 ```bash
 # Afficher l'aide
-ro0t_cli --help
+ro0t --help
 
 # Vérifier l'environnement
-ro0t_cli doctor
+ro0t doctor
 
 # Lister les interfaces et sous-réseaux locaux (sans envoyer de sonde)
-ro0t_cli discover
+ro0t discover
 
 # Vérifier quelques ports TCP sur localhost après confirmation
-ro0t_cli scan --target 127.0.0.1 --kind ports --profile quick
+ro0t scan --target 127.0.0.1 --kind ports --profile quick
 
 # Même vérification avec ports choisis
-ro0t_cli scan --target 127.0.0.1 --kind ports --ports 22,80,8000-8010
+ro0t scan --target 127.0.0.1 --kind ports --ports 22,80,8000-8010
 
 # Sonde locale explicite en mode non interactif
-ro0t_cli discover --target 127.0.0.1 --ports 22,80,443 --yes
+ro0t discover --target 127.0.0.1 --ports 22,80,443 --yes
 
 # Aide des commandes et profils
-ro0t_cli scan --help
+ro0t scan --help
 
 # Consulter l'historique
-ro0t_cli history
+ro0t history
+ro0t history --last 10
+ro0t history --compare SCAN_UUID_1 SCAN_UUID_2
+
+# Lire les résultats d'un scan (remplacer par le Scan ID affiché)
+ro0t results --scan SCAN_UUID
+
+# Exporter sans écraser un fichier existant
+ro0t reports --scan SCAN_UUID --format html --output rapport.html
 
 # Les fonctions pas encore développées retournent une erreur explicite
-ro0t_cli scan --target 127.0.0.1 --kind services
+ro0t scan --target 127.0.0.1 --kind services
 
 # Accéder aux paramètres
-ro0t_cli settings
+ro0t settings
+ro0t update
 ```
 
-**Limite de sécurité actuelle :** les sondes actives sont acceptées uniquement sur `127.0.0.0/8` et `::1`. Les scans d'autres machines ou de sous-réseaux ne sont pas disponibles. `discover` sans cible ne transmet aucun paquet : il liste les interfaces et sous-réseaux configurés localement. Les fonctions de services, OS, vulnérabilités, historique, rapports et TUI ne sont pas implémentées et signalent explicitement leur indisponibilité.
+**Limite de sécurité actuelle :** les sondes actives sont acceptées uniquement sur `127.0.0.0/8` et `::1`. Les scans d'autres machines ou de sous-réseaux ne sont pas disponibles. `discover` sans cible ne transmet aucun paquet : il liste les interfaces et sous-réseaux configurés localement. L'historique SQLite, la consultation des résultats et les exports JSON, HTML et TXT sont disponibles pour les observations TCP loopback. Les fonctions de services, OS, vulnérabilités et TUI restent indisponibles.
 
 ### 7.3. Paramètres d'une analyse
 
@@ -436,7 +445,7 @@ Les scans d'autres hôtes décrits ci-dessous sont des objectifs futurs, pas des
 
 **Objectif futur :** obtenir une liste d'appareils accessibles dans un réseau de laboratoire.
 
-**Disponible aujourd'hui :** `ro0t_cli discover` affiche les interfaces et sous-réseaux présents sur la machine, sans sondes actives sur le LAN.
+**Disponible aujourd'hui :** `ro0t discover` affiche les interfaces et sous-réseaux présents sur la machine, sans sondes actives sur le LAN.
 
 Parcours :
 
@@ -497,9 +506,10 @@ Le briefing est une aide à l'interprétation. Les résultats techniques origina
 
 ### CLI — simplicité et automatisation
 
-La CLI permet d'exécuter le diagnostic, d'afficher l'inventaire local et de
-sonder les ports TCP de localhost. Historique, rapports et analyses avancées
-ne sont pas encore disponibles.
+La CLI permet d'exécuter le diagnostic, d'afficher l'inventaire local, de
+sonder les ports TCP de localhost, de conserver les observations dans SQLite,
+de relire l'historique et d'exporter des rapports JSON, HTML ou TXT. Les moteurs
+de service, OS, vulnérabilité et la TUI ne sont pas encore disponibles.
 
 ### TUI — prévue, pas encore implémentée
 
@@ -536,9 +546,10 @@ Les animations ne doivent pas ralentir le scan. Une sortie statique doit rester 
 
 ## 10. Résultats, historique et rapports
 
-Les résultats sont actuellement normalisés en mémoire et affichés dans le
-terminal. La persistance SQLite et la génération de rapports ne sont pas encore
-implémentées.
+Les scans TCP loopback terminés ou annulés sont enregistrés dans une base SQLite
+locale versionnée. Les ports sélectionnés et les observations reçues sont
+stockés séparément afin qu'une annulation ne transforme pas les ports non
+atteints en résultats négatifs.
 
 ### Informations à conserver
 
@@ -561,13 +572,23 @@ Selon les fonctions utilisées :
 
 ### Historique
 
-L'utilisateur pourra retrouver ses analyses, examiner un ancien résultat, consulter le rapport associé et comparer deux analyses lorsque les schémas de données le permettront.
+Les commandes `history`, `results` et `reports` permettent de retrouver les
+scans, d'examiner les observations persistées et d'exporter un rapport.
+`history --compare` compare les observations de deux scans du même hôte
+loopback; un port non testé est affiché comme « Non observé » ou
+« Non sélectionné », sans le classer comme fermé. Les événements détaillés et
+les résultats des moteurs non implémentés restent à développer.
 
 ### Formats d'export prévus
 
-- JSON : échange et traitement structuré ;
+- JSON : export structuré ;
 - HTML : rapport lisible dans un navigateur ;
 - TXT : résumé simple dans un terminal ou un éditeur.
+
+Les rapports contiennent uniquement le plan et les observations réellement
+disponibles. L'export refuse de remplacer un fichier existant. Les limites
+actuelles et les commandes détaillées sont documentées dans
+[docs/REPORTS.md](docs/REPORTS.md) et [docs/DATABASE.md](docs/DATABASE.md).
 
 Les clés API et autres secrets ne doivent jamais être enregistrés en clair dans la base de données ou dans les rapports.
 
@@ -630,34 +651,18 @@ Ro0t_CLI est conçu comme un workspace Rust composé de modules spécialisés.
 
 ```text
 ro0t_cli/
-├── apps/
-│   └── ro0t/
-│
+├── apps/ro0t/              # CLI, commandes et rendu
 ├── crates/
-│   ├── r4-cli/             # Commandes et arguments
-│   ├── r4-tui/             # Interface interactive
+│   ├── r4-cli/             # Arguments Clap typés
+│   ├── r4-common/          # Utilitaires partagés
 │   ├── r4-domain/          # Modèles métier
-│   ├── r4-core/            # Services communs
-│   ├── r4-platform/        # Adaptateurs Linux/Windows/macOS
-│   ├── r4-network/         # Interfaces et opérations réseau
-│   ├── r4-packets/         # Construction et analyse de paquets
-│   ├── r4-discovery/       # Découverte des hôtes
-│   ├── r4-scanner/         # Scan de ports
-│   ├── r4-service/         # Identification des services
-│   ├── r4-fingerprint/     # Empreintes système
-│   ├── r4-vuln/            # Évaluation des vulnérabilités
-│   ├── r4-signatures/      # Signatures et règles
-│   ├── r4-traceroute/      # Analyse de chemin réseau
-│   ├── r4-plugins/         # Extensions
-│   ├── r4-orchestrator/    # Orchestration des scans
-│   ├── r4-storage/         # SQLite et migrations
-│   ├── r4-reports/         # Export des rapports
-│   └── r4-ai/              # NVIDIA AI et briefings
-│
-├── data/                   # Signatures et règles versionnées
-├── migrations/             # Migrations SQLite
-├── tests/                  # Tests automatisés
-└── docs/                   # Documentation technique
+│   ├── r4-core/            # Validation et cycle de vie
+│   ├── r4-platform/        # OS, capacités et interfaces locales
+│   ├── r4-network/         # TCP Connect loopback-only
+│   ├── r4-tui/             # Réservé; TUI non implémentée
+│   ├── r4-storage/         # SQLite et migration versionnée
+│   └── r4-report/          # Exports JSON, HTML et TXT
+└── docs/                   # Guides et état réel de l'implémentation
 ```
 
 ### Technologies envisagées
@@ -676,7 +681,7 @@ ro0t_cli/
 | network-interface | Découverte des interfaces |
 | Serde | Sérialisation |
 | TOML | Configuration |
-| SQLite / rusqlite | Stockage local |
+| SQLite / rusqlite | Historique local des scans et observations |
 | reqwest | Communication HTTP avec NVIDIA |
 | keyring | Stockage sécurisé de la clé API |
 | tracing | Journalisation |
@@ -766,14 +771,17 @@ Cette section devra être mise à jour à chaque version publiée.
 | Service Detection | Identification des services | Non implémenté |
 | OS Fingerprinting | Empreintes système | Non implémenté |
 | Vulnerability Assessment | Évaluation non destructive | Non implémenté |
-| SQLite | Historique et persistance | Non implémenté |
-| Reports | Exports JSON, HTML, TXT | Non implémenté |
+| SQLite | Historique et persistance des scans TCP loopback | Partiel — tests SQLite et intégration Windows |
+| Reports | Exports JSON, HTML, TXT d'observations TCP loopback | Partiel — tests de rendu et de création sans écrasement |
 | NVIDIA AI | Briefings post-scan | Non implémenté |
 | Linux | Compatibilité testée | Non testé |
 | Windows | Compatibilité testée | CLI, interfaces et TCP loopback vérifiés |
 | macOS | Compatibilité testée | Non testé |
 
-Les statuts devront évoluer uniquement sur la base d'implémentations et de tests réels : **Non commencé**, **En cours**, **Partiel**, **Implémenté**, **Vérifié**.
+Le détail par fonctionnalité, les fichiers concernés, les tests et l'état
+plateforme par plateforme sont suivis dans
+[docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). Les statuts ne
+passent à **VERIFIED** qu'après une vérification concrète.
 
 ---
 
@@ -837,9 +845,11 @@ Les statuts devront évoluer uniquement sur la base d'implémentations et de tes
 
 ### Phase 8 — Stockage et rapports
 
-- Historique complet.
-- Comparaison des analyses.
-- Exports professionnels.
+- **Partiel:** SQLite versionnée, historique, consultation et comparaison de
+  scans TCP loopback.
+- **Partiel:** exports JSON, HTML et TXT pour les observations TCP loopback.
+- À poursuivre: sauvegarde/restauration, nettoyage, événements complets et
+  rapports enrichis par les moteurs à venir.
 
 ### Phase 9 — NVIDIA AI
 
@@ -861,73 +871,54 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 
 ## 16. Installation et développement
 
-La fondation du dépôt est compilable et testée. Pour l'instant, il n'existe
-pas encore d'installateur Windows, de paquet Linux ou d'application macOS :
-l'utilisateur lambda peut toutefois essayer la CLI depuis les sources.
+Le paquet npm et la release multi-plateforme sont préparés, mais ne sont pas
+encore publiés. Après publication, l'installation utilisateur sera :
 
-### Windows — installation la plus simple
+```sh
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+```
 
-1. Installer **Git** depuis <https://git-scm.com/download/win>.
-2. Installer **Rust** depuis <https://rustup.rs/> puis rouvrir PowerShell.
-3. Cloner le projet, puis entrer dans le dossier :
+Cette distribution nécessite Node.js 18 ou plus récent et npm; elle ne demande
+ni Rust, ni Cargo, ni Docker. L'installateur choisit le binaire correspondant,
+vérifie son SHA-256 avec le manifeste embarqué dans le package npm avant
+extraction et vérifie `ro0t --version`. Voir le
+[guide d'installation multiplateforme](docs/INSTALLATION.md) pour Windows,
+Linux et macOS, y compris les vérifications de PATH npm.
+
+La publication dépend encore d'une release construite et testée sur chaque
+cible, puis d'une validation manuelle de la release GitHub en brouillon et du
+workflow de publication npm. Ne pas considérer les plateformes comme
+supportées avant la réussite de ces builds/tests.
+
+### Compiler depuis les sources
+
+Pour le développement local, installer Git et Rust stable depuis
+<https://rustup.rs/>, puis cloner et compiler le dépôt :
 
 ```powershell
 git clone https://github.com/Igor9944/Ro0t_h4ck.git
 Set-Location .\Ro0t_h4ck
+cargo build --release -p ro0t_cli --bin ro0t
+.\target\release\ro0t.exe doctor
 ```
 
-4. Compiler et lancer l'application :
-
-```powershell
-cargo build --release -p ro0t_cli
-.\target\release\ro0t_cli.exe doctor
-```
-
-Le fichier exécutable est ensuite disponible ici :
-
-```text
-target\release\ro0t_cli.exe
-```
-
-Pour utiliser l'application, lancer `.\target\release\ro0t_cli.exe` depuis le
-dossier du projet. Aucun installeur ni paquet précompilé n'est publié pour le
-moment.
-
-### Linux
-
-Installer Rust via rustup, puis depuis le dossier du projet :
-
-```bash
-cargo build --release -p ro0t_cli
-./target/release/ro0t_cli doctor
-```
-
-Selon la distribution, Git, `curl`, `build-essential` ou les outils
-de compilation peuvent être nécessaires. Les fonctions réseau avancées peuvent
-demander des permissions ou composants supplémentaires.
-
-### macOS
-
-Installer Rust via rustup, puis depuis le dossier du projet :
-
-```bash
-cargo build --release -p ro0t_cli
-./target/release/ro0t_cli doctor
-```
-
-Les outils Xcode Command Line Tools peuvent être nécessaires :
-
-```bash
-xcode-select --install
-```
+Sous Linux ou macOS, le binaire compilé se trouve à
+`target/release/ro0t`; utilisez `cargo build --release -p ro0t_cli --bin ro0t`.
 
 ### Documentation technique actuelle
 
 - [Démarrage rapide](docs/GETTING_STARTED.md)
+- [Installation npm](docs/INSTALLATION.md)
+- [Préparer une release](docs/RELEASING.md)
 - [Référence CLI](docs/CLI_REFERENCE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Découverte réseau](docs/NETWORK_DISCOVERY.md)
 - [TCP Connect](docs/TCP_SCANNING.md)
+- [Base de données](docs/DATABASE.md)
+- [Rapports](docs/REPORTS.md)
+- [Suivi de l'implémentation](docs/IMPLEMENTATION_STATUS.md)
 - [Modèle de sécurité](docs/SECURITY_MODEL.md)
 - [Support plateforme](docs/PLATFORM_SUPPORT.md)
 
@@ -936,24 +927,27 @@ xcode-select --install
 Depuis la racine du dépôt :
 
 ```bash
+# Formater le code
+cargo fmt --all -- --check
+
 # Vérifier le workspace
 cargo check --workspace
 
-# Formater le code
-cargo fmt --all
-
 # Exécuter les vérifications Clippy
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 
 # Exécuter les tests
 cargo test --workspace
 
 # Compiler l'application
-cargo build --workspace
+cargo build --workspace --release
 
 # Afficher les capacités détectées
-cargo run -p ro0t_cli -- doctor
+cargo run -p ro0t_cli --bin ro0t -- doctor
 ```
+
+Le workflow GitHub Actions `.github/workflows/ci.yml` exécute ces mêmes étapes
+sur Ubuntu, Windows et macOS pour les pull requests et les pushes sur `main`.
 
 ---
 

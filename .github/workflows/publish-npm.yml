@@ -1,0 +1,71 @@
+name: Publish npm package
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version already released on GitHub, without the leading v"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish after approval
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Verify version and published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "Invalid release version."
+            exit 1
+          fi
+          test "$(node -p "require('./npm/ro0t-cli/package.json').version")" = "$RELEASE_VERSION"
+          test "$(node -p "require('./npm/ro0t-cli/package.json').version")" = \
+            "$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' apps/ro0t/Cargo.toml | head -n 1)"
+          test "$(node -p "require('./npm/ro0t-cli/package.json').version")" = \
+            "$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' crates/r4-cli/Cargo.toml | head -n 1)"
+          gh release view "v$RELEASE_VERSION" --json isDraft --jq '.isDraft' | grep -qx false
+
+      - name: Download and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        working-directory: npm/ro0t-cli
+        run: |
+          release_dir="$RUNNER_TEMP/ro0t-release"
+          mkdir -p "$release_dir"
+          gh release download "v$RELEASE_VERSION" --dir "$release_dir"
+          node scripts/verify-release.js "$release_dir" "$RELEASE_VERSION"
+          cp "$release_dir/release-manifest.json" release-manifest.json
+
+      - name: Test and inspect package
+        run: |
+          npm test
+          npm pack --dry-run
+        working-directory: npm/ro0t-cli
+
+      - name: Publish with npm trusted publishing
+        working-directory: npm/ro0t-cli
+        run: npm publish --provenance --access public

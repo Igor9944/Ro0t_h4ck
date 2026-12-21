@@ -1,0 +1,84 @@
+# Préparer une release
+
+## Avant le premier tag
+
+Le numéro de version doit être identique dans :
+
+- `apps/ro0t/Cargo.toml` ;
+- `crates/r4-cli/Cargo.toml` ;
+- `npm/ro0t-cli/package.json`.
+
+La CI refuse un tag qui ne correspond pas à ces trois versions. Vérifier
+localement avant de créer le tag :
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+npm test --prefix npm/ro0t-cli
+Push-Location npm/ro0t-cli
+npm pack --dry-run
+Pop-Location
+```
+
+Le workflow `.github/workflows/release.yml` démarre uniquement sur un tag de
+version, par exemple `v0.1.0`. Il teste le workspace, puis compile et exécute
+les tests sur les runners natifs Windows x64/ARM64, Linux x64/ARM64 et macOS
+Intel/Apple Silicon. Chaque cible valide aussi le téléchargement local,
+l'intégrité, l'extraction et l'exécution du binaire via l'installateur npm. Un
+échec bloque la release et empêche le package d'être publié.
+
+Après avoir commité et poussé les changements avec autorisation, créer et
+pousser le tag voulu :
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Après réussite des six cibles, le workflow crée une **GitHub Release en
+brouillon** contenant les archives `ro0t-v<version>-<plateforme>.tar.gz` et
+`release-manifest.json`. Inspecter les six builds et les sommes SHA-256, puis
+publier le brouillon depuis GitHub seulement après approbation. Le workflow npm
+télécharge ensuite ce manifeste et les archives, vérifie les six sommes puis
+embarque le manifeste dans le package npm publié afin que la référence SHA-256
+ne soit pas obtenue depuis la même URL que l'archive à installer.
+
+## Publication npm avec OIDC
+
+Le workflow `.github/workflows/publish-npm.yml` ne se lance que manuellement,
+avec la version de la release GitHub déjà publiée. Il vérifie la version Cargo
+et npm, exécute les tests et publie avec npm trusted publishing/OIDC; aucun
+token npm n'est stocké dans le dépôt ou le workflow.
+
+Configuration requise sur npm :
+
+1. Dans les réglages du package `ro0t-cli`, ajouter un trusted publisher GitHub
+   Actions pour `Igor9944/Ro0t_h4ck`, le workflow `publish-npm.yml` et
+   l'environnement `npm-publish`.
+2. Autoriser `npm publish` pour ce trusted publisher.
+3. Dans les réglages GitHub, configurer l'environnement `npm-publish` avec les
+   approbateurs requis et protéger les tags de release.
+4. Depuis **Actions → Publish npm package → Run workflow**, fournir la version
+   sans `v`, par exemple `0.1.0`.
+
+OIDC npm requiert un runner GitHub-hébergé, Node.js 22.14+ et npm CLI 11.5.1+;
+le workflow utilise Node.js 24. Si npm ne permet pas de configurer un trusted
+publisher avant la création du package, l'initialisation du package doit être
+autorisée une première fois par son propriétaire npm. Ne jamais placer un
+token npm dans le dépôt; une publication initiale manuelle, si nécessaire,
+doit être effectuée depuis une session npm authentifiée et protégée par 2FA,
+puis le trusted publisher OIDC doit être configuré pour les publications
+suivantes.
+
+## Contrôle après publication
+
+```sh
+npm view ro0t-cli version
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+```
+
+Les utilisateurs mettent à jour avec `npm update -g ro0t-cli`; la commande
+`ro0t update` informe sans installer silencieusement.

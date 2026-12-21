@@ -2,7 +2,7 @@
 
 ## Disponible
 
-`ro0t_cli discover` énumère localement les interfaces rapportées par le système
+`ro0t discover` énumère localement les interfaces rapportées par le système
 avec `network-interface` :
 
 - nom et index système ;

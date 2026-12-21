@@ -8,6 +8,8 @@ members = [
     "crates/r4-network",
     "crates/r4-cli",
     "crates/r4-tui",
+    "crates/r4-storage",
+    "crates/r4-report",
 ]
 resolver = "3"
 
@@ -16,7 +18,9 @@ anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 ipnet = { version = "2.11", features = ["serde"] }
 network-interface = "2.0.5"
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
 tokio = { version = "1.48", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"

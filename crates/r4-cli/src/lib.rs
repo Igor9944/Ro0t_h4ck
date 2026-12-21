@@ -1,11 +1,12 @@
 //! Command-line argument types for Ro0t_CLI.
 
 use clap::{Parser, Subcommand, ValueEnum};
-use std::net::IpAddr;
+use std::{net::IpAddr, path::PathBuf};
+use uuid::Uuid;
 
 /// Parsed application arguments.
 #[derive(Debug, Parser)]
-#[command(name = "ro0t_cli")]
+#[command(name = "ro0t", version)]
 #[command(about = "Scanner réseau Rust — les sondes actives sont limitées à localhost")]
 pub struct Cli {
     /// Application command.
@@ -61,14 +62,39 @@ pub enum Commands {
         #[arg(long)]
         yes: bool,
     },
-    /// Afficher l'historique (persistance non implémentée)
-    History,
-    /// Afficher les rapports (export non implémenté)
-    Reports,
+    /// Afficher les derniers scans enregistrés
+    History {
+        /// Nombre maximal de scans à afficher (maximum 1000)
+        #[arg(long, default_value_t = 10)]
+        last: usize,
+        /// Comparer deux Scan ID au lieu d'afficher la liste
+        #[arg(long, num_args = 2, value_names = ["SCAN_ID_1", "SCAN_ID_2"])]
+        compare: Option<Vec<Uuid>>,
+    },
+    /// Consulter les résultats persistés d'un scan
+    Results {
+        /// Identifiant du scan
+        #[arg(long)]
+        scan: Uuid,
+    },
+    /// Exporter un rapport d'un scan existant sans écraser de fichier
+    Reports {
+        /// Identifiant du scan à exporter
+        #[arg(long)]
+        scan: Uuid,
+        /// Format du rapport
+        #[arg(long, value_enum, default_value_t = ReportFormatArg::Text)]
+        format: ReportFormatArg,
+        /// Chemin de sortie; doit ne pas exister
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Afficher les paramètres (configuration non implémentée)
     Settings,
     /// Ouvrir l'interface terminal (TUI non implémentée)
     Tui,
+    /// Vérifier la dernière version npm disponible
+    Update,
 }
 
 /// Scan families exposed by the CLI.
@@ -97,6 +123,14 @@ pub enum ProfileArg {
     Custom,
 }
 
+/// Supported report output formats.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
+pub enum ReportFormatArg {
+    Json,
+    Text,
+    Html,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,7 +139,7 @@ mod tests {
     #[test]
     fn parses_loopback_tcp_scan_options() {
         let cli = Cli::try_parse_from([
-            "ro0t_cli",
+            "ro0t",
             "scan",
             "--target",
             "127.0.0.1",
@@ -127,6 +161,59 @@ mod tests {
 
     #[test]
     fn rejects_non_ip_target_at_argument_parsing() {
-        assert!(Cli::try_parse_from(["ro0t_cli", "scan", "--target", "example.org",]).is_err());
+        assert!(Cli::try_parse_from(["ro0t", "scan", "--target", "example.org",]).is_err());
+    }
+
+    #[test]
+    fn parses_result_lookup_and_report_export_options() {
+        let scan_id = Uuid::new_v4().to_string();
+        let result = Cli::try_parse_from(["ro0t", "results", "--scan", &scan_id]).unwrap();
+        assert!(matches!(result.command, Commands::Results { .. }));
+
+        let report = Cli::try_parse_from([
+            "ro0t",
+            "reports",
+            "--scan",
+            &scan_id,
+            "--format",
+            "html",
+            "--output",
+            "report.html",
+        ])
+        .unwrap();
+        assert!(matches!(
+            report.command,
+            Commands::Reports {
+                format: ReportFormatArg::Html,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parses_history_comparison() {
+        let first = Uuid::new_v4().to_string();
+        let second = Uuid::new_v4().to_string();
+        let cli = Cli::try_parse_from(["ro0t", "history", "--compare", &first, &second]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::History {
+                compare: Some(ids),
+                ..
+            } if ids.len() == 2
+        ));
+    }
+
+    #[test]
+    fn exposes_version_and_update_command() {
+        let version = Cli::try_parse_from(["ro0t", "--version"])
+            .unwrap_err()
+            .to_string();
+        assert!(version.contains("ro0t "));
+
+        assert!(matches!(
+            Cli::try_parse_from(["ro0t", "update"]).unwrap().command,
+            Commands::Update
+        ));
     }
 }

@@ -1,0 +1,11 @@
+[package]
+name = "r4-storage"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+r4-domain = { path = "../r4-domain" }
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

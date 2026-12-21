@@ -2,6 +2,7 @@
 
 use r4_domain::{ScanEvent, ScanEventKind, ScanLifecycle, ScanPlan, ScanSession, TargetScope};
 use r4_network::{TcpScanError, TcpScanReport, scan_tcp_connect, validate_tcp_plan};
+use r4_storage::{Database, ScanRecord, StorageError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::sync::{mpsc, watch};
@@ -29,6 +30,15 @@ pub enum ScanExecutionError {
     /// The event receiver disconnected during orchestration.
     #[error("scan event receiver was closed")]
     EventReceiverClosed,
+    /// Persistent scan storage failed.
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    /// The system clock could not provide a valid Unix timestamp.
+    #[error("could not create scan timestamp: {0}")]
+    Clock(#[from] std::time::SystemTimeError),
+    /// A timestamp exceeded SQLite's signed integer range.
+    #[error("scan timestamp exceeds supported range")]
+    TimestampOutOfRange,
 }
 
 /// Validate a plan and put its session into the confirmation-required state.
@@ -51,6 +61,7 @@ pub fn prepare_tcp_scan(plan: &ScanPlan) -> Result<ScanSession, ScanExecutionErr
 pub async fn execute_tcp_scan(
     mut session: ScanSession,
     plan: ScanPlan,
+    database: &mut Database,
     events: mpsc::Sender<ScanEvent>,
     cancellation: watch::Receiver<bool>,
 ) -> Result<(ScanSession, TcpScanReport), ScanExecutionError> {
@@ -70,21 +81,62 @@ pub async fn execute_tcp_scan(
     session.state = lifecycle;
     emit_lifecycle(&events, session.id, lifecycle).await?;
 
+    let started_at_unix_ms = unix_timestamp_ms()?;
+    let scan_metadata = (
+        plan.target,
+        plan.profile,
+        plan.timeout_ms,
+        plan.max_concurrency,
+        plan.ports.clone(),
+    );
     let report = scan_tcp_connect(plan, events.clone(), cancellation).await?;
-    if report.cancelled {
-        lifecycle = transition(lifecycle, ScanLifecycle::Cancelled)?;
-        session.state = lifecycle;
-        emit_lifecycle(&events, report.scan_id, lifecycle).await?;
+    let finished_at_unix_ms = unix_timestamp_ms()?;
+
+    lifecycle = transition(lifecycle, ScanLifecycle::ProcessingResults)?;
+    session.state = lifecycle;
+    emit_lifecycle(&events, report.scan_id, lifecycle).await?;
+    lifecycle = transition(lifecycle, ScanLifecycle::Persisting)?;
+    session.state = lifecycle;
+    emit_lifecycle(&events, report.scan_id, lifecycle).await?;
+
+    let final_state = if report.cancelled {
+        ScanLifecycle::Cancelled
     } else {
-        lifecycle = transition(lifecycle, ScanLifecycle::ProcessingResults)?;
+        ScanLifecycle::Completed
+    };
+    let record = ScanRecord {
+        id: report.scan_id,
+        target: scan_metadata.0,
+        profile: scan_metadata.1,
+        timeout_ms: scan_metadata.2,
+        max_concurrency: scan_metadata.3,
+        selected_ports: scan_metadata.4,
+        started_at_unix_ms,
+        finished_at_unix_ms,
+        elapsed_ms: report.elapsed_ms,
+        state: final_state,
+        cancelled: report.cancelled,
+        ports: report.results.clone(),
+    };
+    if let Err(error) = database.save_scan(&record) {
+        lifecycle = transition(lifecycle, ScanLifecycle::Failed)?;
         session.state = lifecycle;
-        emit_lifecycle(&events, report.scan_id, lifecycle).await?;
-        lifecycle = transition(lifecycle, ScanLifecycle::Completed)?;
-        session.state = lifecycle;
-        emit_lifecycle(&events, report.scan_id, lifecycle).await?;
+        if let Err(event_error) = emit_lifecycle(&events, report.scan_id, lifecycle).await {
+            tracing::warn!(%event_error, "could not emit lifecycle failure after storage error");
+        }
+        return Err(error.into());
     }
 
+    lifecycle = transition(lifecycle, final_state)?;
+    session.state = lifecycle;
+    emit_lifecycle(&events, report.scan_id, lifecycle).await?;
+
     Ok((session, report))
+}
+
+fn unix_timestamp_ms() -> Result<i64, ScanExecutionError> {
+    let value = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
+    i64::try_from(value).map_err(|_| ScanExecutionError::TimestampOutOfRange)
 }
 
 async fn emit_lifecycle(
@@ -127,7 +179,7 @@ pub fn transition(
             | (ScanLifecycle::Persisting, ScanLifecycle::Completed)
             | (
                 ScanLifecycle::Persisting,
-                ScanLifecycle::Partial | ScanLifecycle::Failed
+                ScanLifecycle::Partial | ScanLifecycle::Failed | ScanLifecycle::Cancelled
             )
             | (
                 ScanLifecycle::Running,
@@ -146,6 +198,7 @@ pub fn transition(
 mod tests {
     use super::*;
     use r4_domain::{PortStatus, ScanProfile};
+    use r4_storage::Database;
     use tokio::{net::TcpListener, sync::watch};
     use uuid::Uuid;
 
@@ -178,12 +231,14 @@ mod tests {
         let (_cancel_tx, cancel_rx) = watch::channel(false);
 
         let session = prepare_tcp_scan(&plan).unwrap();
-        let (session, report) = execute_tcp_scan(session, plan, event_tx, cancel_rx)
+        let mut database = Database::open_in_memory().unwrap();
+        let (session, report) = execute_tcp_scan(session, plan, &mut database, event_tx, cancel_rx)
             .await
             .unwrap();
 
         assert_eq!(session.state, ScanLifecycle::Completed);
         assert_eq!(report.results[0].status, PortStatus::Open);
+        assert_eq!(database.list_scans(1).unwrap().len(), 1);
         assert!(event_rx.recv().await.is_some());
         accept.await.unwrap().unwrap();
     }
@@ -202,10 +257,55 @@ mod tests {
         session.scope = "127.0.0.2/32".to_owned();
         let (event_tx, _event_rx) = mpsc::channel(16);
         let (_cancel_tx, cancel_rx) = watch::channel(false);
+        let mut database = Database::open_in_memory().unwrap();
 
         assert!(matches!(
-            execute_tcp_scan(session, plan, event_tx, cancel_rx).await,
+            execute_tcp_scan(session, plan, &mut database, event_tx, cancel_rx).await,
             Err(ScanExecutionError::SessionNotPrepared)
         ));
+    }
+
+    #[tokio::test]
+    async fn persists_cancelled_scan_without_fabricating_unobserved_ports() {
+        let plan = ScanPlan {
+            scan_id: Uuid::new_v4(),
+            target: "127.0.0.1".parse().unwrap(),
+            ports: vec![80, 443],
+            timeout_ms: 500,
+            max_concurrency: 1,
+            profile: ScanProfile::Custom,
+        };
+        let (event_tx, mut event_rx) = mpsc::channel(16);
+        let (_cancel_tx, cancel_rx) = watch::channel(true);
+        let mut database = Database::open_in_memory().unwrap();
+        let session = prepare_tcp_scan(&plan).unwrap();
+
+        let (session, report) = execute_tcp_scan(session, plan, &mut database, event_tx, cancel_rx)
+            .await
+            .unwrap();
+
+        assert_eq!(session.state, ScanLifecycle::Cancelled);
+        assert!(report.results.is_empty());
+        let stored = database.get_scan(report.scan_id).unwrap().unwrap();
+        assert_eq!(stored.state, ScanLifecycle::Cancelled);
+        assert_eq!(stored.selected_ports, vec![80, 443]);
+        assert!(stored.ports.is_empty());
+
+        let lifecycle_events = std::iter::from_fn(|| event_rx.try_recv().ok())
+            .filter_map(|event| match event.kind {
+                ScanEventKind::LifecycleChanged { state } => Some(state),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            lifecycle_events,
+            vec![
+                ScanLifecycle::Queued,
+                ScanLifecycle::Running,
+                ScanLifecycle::ProcessingResults,
+                ScanLifecycle::Persisting,
+                ScanLifecycle::Cancelled,
+            ]
+        );
     }
 }

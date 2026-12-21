@@ -1,0 +1,219 @@
+name: Rust and npm release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify source and package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Check tag and package versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}" node -e '
+            const fs = require("node:fs");
+            const packageVersion = require("./npm/ro0t-cli/package.json").version;
+            const cargo = fs.readFileSync("apps/ro0t/Cargo.toml", "utf8");
+            const cli = fs.readFileSync("crates/r4-cli/Cargo.toml", "utf8");
+            const versionIn = (text) => text.match(/^\s*version\s*=\s*"([^"]+)"/m)?.[1];
+            const expected = process.env.VERSION;
+            if (!expected || packageVersion !== expected ||
+                versionIn(cargo) !== expected || versionIn(cli) !== expected) {
+              console.error("Release tag, npm package, app, and CLI crate versions must match.");
+              process.exit(1);
+            }
+          '
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        run: cargo test --workspace
+
+      - name: Run npm wrapper tests
+        run: npm test --prefix npm/ro0t-cli
+
+      - name: Inspect npm package contents
+        run: npm pack --dry-run
+        working-directory: npm/ro0t-cli
+
+  build:
+    name: Build and test ${{ matrix.platform }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: ro0t-windows-x64
+            binary: ro0t.exe
+          - platform: windows-arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            archive: ro0t-windows-arm64
+            binary: ro0t.exe
+          - platform: linux-x64
+            runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: ro0t-linux-x64
+            binary: ro0t
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive: ro0t-linux-arm64
+            binary: ro0t
+          - platform: macos-x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            archive: ro0t-macos-x64
+            binary: ro0t
+          - platform: macos-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            archive: ro0t-macos-arm64
+            binary: ro0t
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Add Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Run native-target tests
+        run: cargo test --workspace --target ${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release -p ro0t_cli --bin ro0t --target ${{ matrix.target }}
+
+      - name: Test native npm installation
+        env:
+          RO0T_TEST_BINARY: target/${{ matrix.target }}/release/${{ matrix.binary }}
+          RO0T_TEST_PLATFORM: ${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}
+          RO0T_TEST_ARCH: ${{ (matrix.target == 'aarch64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && 'arm64' || 'x64' }}
+        run: node --test npm/ro0t-cli/test/installer.integration.test.js
+
+      - name: Package Windows binary
+        if: runner.os == 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "ro0t-release"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target\$env:TARGET\release\ro0t.exe" (Join-Path $stage "ro0t.exe")
+          tar -czf "$($env:ARCHIVE).tar.gz" -C $stage ro0t.exe
+
+      - name: Package Unix binary
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          stage="$(mktemp -d)"
+          cp "target/$TARGET/release/ro0t" "$stage/ro0t"
+          chmod 755 "$stage/ro0t"
+          tar -czf "$ARCHIVE.tar.gz" -C "$stage" ro0t
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ matrix.archive }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  draft-release:
+    name: Create draft GitHub Release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download platform archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create SHA-256 manifest
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}" node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const version = process.env.VERSION;
+            const platforms = [
+              ["windows-x64", "ro0t.exe"],
+              ["windows-arm64", "ro0t.exe"],
+              ["linux-x64", "ro0t"],
+              ["linux-arm64", "ro0t"],
+              ["macos-x64", "ro0t"],
+              ["macos-arm64", "ro0t"]
+            ];
+            const assets = platforms.map(([platform, binary]) => {
+              const file = `ro0t-v${version}-${platform}.tar.gz`;
+              const contents = fs.readFileSync(path.join("dist", `ro0t-${platform}.tar.gz`));
+              fs.renameSync(path.join("dist", `ro0t-${platform}.tar.gz`), path.join("dist", file));
+              return {
+                platform,
+                file,
+                binary,
+                sha256: crypto.createHash("sha256").update(contents).digest("hex")
+              };
+            });
+            fs.writeFileSync(
+              "dist/release-manifest.json",
+              `${JSON.stringify({ schemaVersion: 1, version, assets }, null, 2)}\n`
+            );
+          '
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          gh release create "$RELEASE_TAG" dist/* \
+            --draft \
+            --title "Ro0t $VERSION" \
+            --notes "Automated build and native-target tests passed. Review these assets and publish this draft manually when ready."

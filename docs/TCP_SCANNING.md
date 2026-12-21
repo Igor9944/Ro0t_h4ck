@@ -7,8 +7,8 @@ dans `r4-network`, quelle que soit l'interface appelante.
 ## Exécution
 
 ```powershell
-cargo run -p ro0t_cli -- scan --target 127.0.0.1 --kind ports --profile quick
-cargo run -p ro0t_cli -- scan --target 127.0.0.1 --kind ports --ports 80,443,8000-8010
+cargo run -p ro0t_cli --bin ro0t -- scan --target 127.0.0.1 --kind ports --profile quick
+cargo run -p ro0t_cli --bin ro0t -- scan --target 127.0.0.1 --kind ports --ports 80,443,8000-8010
 ```
 
 Le plan est montré avant le lancement. L'utilisateur doit répondre `o`/`oui`
