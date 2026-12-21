@@ -16,7 +16,6 @@ jobs:
       - name: Check out source
         run: |
           git config --global protocol.version 2
-          git config --global extensions.objectFormat sha256
           git init
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch origin ${{ github.sha }}
@@ -107,7 +106,6 @@ jobs:
       - name: Check out source
         run: |
           git config --global protocol.version 2
-          git config --global extensions.objectFormat sha256
           git init
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch origin ${{ github.sha }}
@@ -179,7 +177,6 @@ jobs:
       - name: Check out source
         run: |
           git config --global protocol.version 2
-          git config --global extensions.objectFormat sha256
           git init
           git remote add origin https://github.com/${{ github.repository }}.git
           git fetch origin ${{ github.sha }}
