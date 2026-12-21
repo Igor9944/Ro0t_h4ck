@@ -1,0 +1,12 @@
+/target
+/.cargo
+/roothacker.db
+/roothacker.db-*
+*.log
+*.tmp
+
+
+# Exclusions ajoutées par OSBORN
+.env
+.env.*
+!.env.example

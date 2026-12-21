@@ -1,0 +1,13 @@
+[package]
+name = "ro0t_cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+r4-cli = { path = "../../crates/r4-cli" }
+r4-platform = { path = "../../crates/r4-platform" }
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

@@ -1,1 +1,980 @@
-# Ro0t_h4ck
+# Ro0t_CLI
+
+### Le scan réseau et l'audit de sécurité rendus accessibles à tous, grâce à Rust.
+
+> **Un outil de scanning indépendant, pensé pour simplifier les opérations de reconnaissance et d'analyse réseau sans obliger l'utilisateur à mémoriser des dizaines de commandes, d'options ou de scripts.**
+
+**Ro0t_CLI** est un projet de scanner réseau en ligne de commande, développé principalement en **Rust**. Son objectif est de proposer une expérience simple pour les débutants, tout en conservant des options avancées pour les utilisateurs expérimentés.
+
+L'idée est simple : au lieu de devoir connaître précisément la syntaxe d'un outil comme Nmap, ses options ou ses scripts, l'utilisateur choisit ce qu'il souhaite examiner — découverte du réseau, scan de ports, identification des services, détection du système ou évaluation de vulnérabilités — puis configure les paramètres utiles dans une interface guidée.
+
+Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, afficher ce qui va être effectué, demander la validation de l'utilisateur et présenter les résultats dans un format clair.
+
+**Le projet vise à développer son propre moteur réseau en Rust. Il ne s'agit pas d'un wrapper Nmap : l'application n'a pas vocation à appeler l'exécutable Nmap ni à exiger son installation.** Nmap constitue une référence fonctionnelle pour étudier les grandes familles de fonctionnalités et comparer les résultats en laboratoire, pas une dépendance d'exécution.
+
+---
+
+## Sommaire
+
+- [1. Pourquoi Ro0t_CLI ?](#1-pourquoi-root_cli-)
+- [2. La vision du projet](#2-la-vision-du-projet)
+- [3. À qui s'adresse Ro0t_CLI ?](#3-à-qui-sadresse-root_cli-)
+- [4. Ce que Ro0t_CLI cherche à simplifier](#4-ce-que-root_cli-cherche-à-simplifier)
+- [5. Fonctionnalités prévues](#5-fonctionnalités-prévues)
+- [6. Profils de scan : choisir une action plutôt qu'une commande](#6-profils-de-scan--choisir-une-action-plutôt-quune-commande)
+- [7. Comment utiliser Ro0t_CLI ?](#7-comment-utiliser-root_cli-)
+- [8. Exemples d'utilisation](#8-exemples-dutilisation)
+- [9. Interface CLI et interface TUI](#9-interface-cli-et-interface-tui)
+- [10. Résultats, historique et rapports](#10-résultats-historique-et-rapports)
+- [11. Briefings avec NVIDIA AI](#11-briefings-avec-nvidia-ai)
+- [12. Architecture technique](#12-architecture-technique)
+- [13. Sécurité et utilisation responsable](#13-sécurité-et-utilisation-responsable)
+- [14. État du projet](#14-état-du-projet)
+- [15. Feuille de route](#15-feuille-de-route)
+- [16. Installation et développement](#16-installation-et-développement)
+- [17. Contribution](#17-contribution)
+- [18. Licence](#18-licence)
+
+---
+
+## 1. Pourquoi Ro0t_CLI ?
+
+Les outils de reconnaissance et de scan réseau sont puissants, mais leur utilisation peut être intimidante lorsqu'on débute.
+
+Un utilisateur qui souhaite simplement découvrir les appareils présents sur son réseau ou identifier les ports ouverts d'une machine doit souvent apprendre :
+
+- la syntaxe des commandes ;
+- les options de scan ;
+- les différences entre les méthodes TCP et UDP ;
+- les paramètres de temporisation et de performance ;
+- les options de détection des services et des systèmes ;
+- les scripts et leurs catégories ;
+- les formats de sortie et les méthodes d'interprétation des résultats.
+
+Cette maîtrise demande du temps. Une mauvaise combinaison d'options peut également produire des résultats incomplets, difficiles à comprendre ou inadaptés au besoin réel.
+
+### Le problème que Ro0t_CLI veut résoudre
+
+**Permettre à une personne qui ne connaît pas encore les commandes ou les scripts de scan de réaliser une analyse pertinente en choisissant simplement l'objectif recherché et quelques paramètres.**
+
+L'utilisateur ne devrait pas avoir à connaître la syntaxe interne du moteur pour effectuer une opération courante.
+
+### L'approche choisie
+
+Ro0t_CLI place le besoin de l'utilisateur au premier plan :
+
+| Au lieu de devoir… | L'utilisateur pourra… |
+|---|---|
+| Mémoriser une commande complexe | Choisir « Découverte du réseau » |
+| Connaître toutes les options de ports | Choisir les ports ou un profil prédéfini |
+| Connaître les paramètres de détection de services | Activer « Identifier les services et leurs versions » |
+| Composer manuellement une analyse complète | Choisir « Audit complet » et examiner le plan proposé |
+| Lire uniquement une sortie brute | Consulter un tableau de résultats compréhensible |
+| Refaire les mêmes configurations | Enregistrer et réutiliser un profil |
+| Interpréter seul un long résultat | Demander un briefing explicatif à NVIDIA AI après le scan |
+
+L'objectif n'est pas de cacher les détails techniques aux utilisateurs avancés. Il est de les rendre **facultatifs** : le mode guidé facilite les premières utilisations, tandis que le mode avancé donne accès aux options détaillées.
+
+---
+
+## 2. La vision du projet
+
+Ro0t_CLI veut réunir dans un seul outil les fonctions essentielles d'un scanner réseau moderne, tout en proposant une expérience plus accessible.
+
+### Principes directeurs
+
+1. **Simplicité** — l'utilisateur choisit l'objectif de son analyse plutôt que de mémoriser toutes les commandes.
+2. **Transparence** — avant le lancement, l'outil explique les opérations prévues, la cible et les paramètres retenus.
+3. **Contrôle humain** — aucune analyse ne démarre sans validation explicite dans le mode interactif par défaut.
+4. **Autonomie** — le moteur de scan doit fonctionner sans fournisseur d'IA et sans Nmap installé.
+5. **Fiabilité** — les résultats doivent reposer sur des observations réelles et afficher leurs limites ou leur niveau de confiance.
+6. **Évolutivité** — chaque moteur doit pouvoir évoluer indépendamment et accueillir de nouvelles fonctionnalités.
+7. **Multiplateforme** — l'architecture vise Linux, Windows et macOS, en tenant compte des différences techniques entre ces systèmes.
+8. **Pédagogie** — les résultats doivent aider l'utilisateur à comprendre ce qui a été détecté, sans prétendre remplacer une formation en réseau ou en cybersécurité.
+
+### Un outil pour apprendre autant que pour analyser
+
+Ro0t_CLI doit accompagner l'utilisateur dans sa progression. Un débutant peut commencer avec un profil simple, puis ouvrir les détails pour découvrir les paramètres appliqués et comprendre les résultats.
+
+Un utilisateur expérimenté peut directement utiliser les commandes, sélectionner les protocoles, personnaliser les plages de ports et ajuster les paramètres de son analyse.
+
+---
+
+## 3. À qui s'adresse Ro0t_CLI ?
+
+### Débutants en réseau et en cybersécurité
+
+Pour celles et ceux qui découvrent le scanning et souhaitent comprendre leur réseau sans apprendre immédiatement toutes les options d'un outil spécialisé.
+
+### Étudiants et personnes en formation
+
+Pour réaliser des travaux pratiques dans un laboratoire, observer les ports et services d'une machine de test et mieux comprendre les résultats d'une analyse.
+
+### Administrateurs système et réseau
+
+Pour effectuer des vérifications ciblées, conserver un historique et suivre l'évolution des services exposés sur les systèmes dont ils ont la responsabilité.
+
+### Analystes et équipes de sécurité
+
+Pour disposer d'une interface de reconnaissance et d'évaluation réseau, avec des options avancées, des résultats structurés et des rapports réutilisables.
+
+### Passionnés de technologies et de systèmes
+
+Pour explorer les possibilités du scanning réseau dans un environnement personnel ou un laboratoire autorisé.
+
+---
+
+## 4. Ce que Ro0t_CLI cherche à simplifier
+
+La fonctionnalité centrale est une **couche de simplification des analyses**.
+
+L'utilisateur sélectionne une intention, par exemple :
+
+- « Je veux savoir quels appareils sont connectés à mon réseau local. »
+- « Je veux connaître les ports ouverts sur cette machine. »
+- « Je veux identifier les services qui utilisent ces ports. »
+- « Je veux obtenir une estimation du système d'exploitation. »
+- « Je veux examiner les services et rechercher des vulnérabilités connues. »
+- « Je veux effectuer une analyse complète d'une cible autorisée. »
+
+Ro0t_CLI transforme ensuite cette demande en un **plan de scan**. Ce plan contient notamment :
+
+- les cibles sélectionnées ;
+- le périmètre réseau ;
+- les moteurs qui seront utilisés ;
+- les protocoles concernés ;
+- les ports à examiner ;
+- les options de détection ;
+- les limites de concurrence et les délais ;
+- les privilèges éventuellement requis ;
+- les limites connues de la plateforme.
+
+Avant le lancement, le plan est présenté à l'utilisateur. Celui-ci peut le valider, revenir en arrière ou modifier les paramètres.
+
+### Mode guidé et mode avancé
+
+**Mode guidé :** l'utilisateur choisit une action, une cible et un profil. Ro0t_CLI sélectionne des paramètres raisonnables et les explique.
+
+**Mode avancé :** l'utilisateur contrôle davantage de paramètres : protocoles, ports, types de scan pris en charge, délais, concurrence, détection des services et autres options disponibles.
+
+Le mode guidé ne doit pas masquer les limites techniques. Le mode avancé ne doit pas permettre de contourner les vérifications de périmètre et de sécurité.
+
+---
+
+## 5. Fonctionnalités prévues
+
+> Les fonctions ci-dessous décrivent la cible fonctionnelle du projet. Elles ne doivent pas être considérées comme déjà disponibles tant qu'elles ne sont pas implémentées et validées par des tests. Consulter la section [État du projet](#14-état-du-projet).
+
+### 5.1. Découverte du réseau — Network Discovery
+
+Identifier les hôtes accessibles dans un périmètre donné.
+
+Fonctions prévues :
+
+- détection des interfaces réseau locales ;
+- affichage des adresses IP et des masques ;
+- calcul du sous-réseau ;
+- découverte d'hôtes sur un réseau autorisé ;
+- méthodes de découverte adaptées aux capacités de la plateforme ;
+- identification des adresses MAC lorsqu'elles sont accessibles ;
+- résolution des noms d'hôtes lorsque possible ;
+- inventaire des appareils détectés ;
+- sélection d'un ou plusieurs appareils pour une analyse complémentaire.
+
+Exemple d'expérience recherchée : sélectionner l'interface réseau, vérifier le sous-réseau proposé, lancer la découverte, puis afficher la liste des hôtes trouvés.
+
+La découverte ne garantit pas que tous les appareils seront visibles. Les VLAN, les règles de pare-feu, l'isolation Wi-Fi, les équipements inactifs et les limitations du système peuvent influencer les résultats.
+
+### 5.2. Scan de ports — Port Scanning
+
+Identifier les ports et leur état sur une cible autorisée.
+
+Fonctions prévues :
+
+- sélection d'un port précis ;
+- sélection de plusieurs ports ;
+- sélection d'une plage de ports ;
+- analyse des ports TCP ;
+- analyse des ports UDP ;
+- sélection de profils prédéfinis ;
+- configuration des délais et limites de concurrence ;
+- présentation des états observés.
+
+États de ports normalisés envisagés :
+
+- `open` ;
+- `closed` ;
+- `filtered` ;
+- `open|filtered` ;
+- `closed|filtered` ;
+- `unknown`.
+
+Les états incertains doivent rester distincts des états confirmés. L'absence de réponse ne doit pas être interprétée automatiquement comme la preuve qu'un port est ouvert ou fermé.
+
+### 5.3. Détection des services — Service Detection
+
+Identifier les services accessibles sur les ports détectés.
+
+Exemples de protocoles à prendre en charge progressivement :
+
+- HTTP et HTTPS ;
+- SSH ;
+- FTP ;
+- DNS ;
+- SMTP ;
+- SMB ;
+- MySQL ;
+- PostgreSQL ;
+- Redis ;
+- LDAP ;
+- SNMP ;
+- RDP ;
+- TLS et d'autres protocoles documentés.
+
+Lorsque les éléments observés le permettent, le moteur pourra identifier le produit et sa version. Chaque identification devra présenter un niveau de confiance et, lorsque possible, les éléments qui la justifient.
+
+### 5.4. Détection du système — OS Fingerprinting
+
+Estimer le système d'exploitation à partir de caractéristiques réseau observables.
+
+Les résultats pourront inclure :
+
+- famille de système estimée ;
+- système ou version possible lorsque cela est suffisamment justifié ;
+- niveau de confiance ;
+- éléments techniques ayant contribué à l'estimation.
+
+Une estimation ne doit pas être présentée comme une certitude.
+
+### 5.5. Évaluation des vulnérabilités — Vulnerability Assessment
+
+Aider à identifier les services, versions et configurations qui méritent une vérification de sécurité.
+
+Fonctions prévues :
+
+- corrélation des services et versions avec des références de vulnérabilités ;
+- correspondance avec des identifiants CVE ;
+- prise en compte des versions corrigées et des conditions d'affectation ;
+- vérifications de configuration non destructives ;
+- classification de sévérité ;
+- conservation des preuves ;
+- recommandations défensives.
+
+**Une version détectée ne suffit pas, à elle seule, à confirmer une vulnérabilité.** Ro0t_CLI devra distinguer une correspondance potentielle, un résultat à vérifier et un constat effectivement confirmé par les éléments disponibles.
+
+Les premières versions privilégieront les vérifications non destructives. Les tests d'exploitation, les opérations destructives et les tentatives de brute force ne font pas partie des profils standards.
+
+### 5.6. Cartographie et traceroute
+
+Fonctions envisagées :
+
+- identification des sauts réseau ;
+- étude du chemin vers une cible ;
+- représentation des relations entre hôtes découverts ;
+- export des informations de topologie.
+
+### 5.7. Options avancées et extensions
+
+L'architecture doit permettre d'ajouter progressivement des fonctions avancées : support IPv6, autres protocoles, méthodes de scan spécialisées et modules de détection supplémentaires.
+
+Les fonctionnalités avancées seront affichées comme indisponibles si le système, les permissions ou les dépendances requises ne sont pas présents.
+
+---
+
+## 6. Profils de scan : choisir une action plutôt qu'une commande
+
+Les profils sont au cœur de l'expérience utilisateur. Ils doivent proposer des configurations compréhensibles sans obliger l'utilisateur à connaître la syntaxe réseau.
+
+| Profil | Objectif | Résultat attendu |
+|---|---|---|
+| **Discovery** | Découvrir les appareils accessibles | Liste d'hôtes détectés |
+| **Quick** | Effectuer une vérification ciblée | Résultats sur un ensemble limité de ports |
+| **Standard** | Réaliser une analyse TCP générale | États des ports sélectionnés |
+| **Full TCP** | Examiner l'ensemble des ports TCP | Inventaire TCP plus complet |
+| **UDP** | Examiner les ports UDP sélectionnés | Réponses et états UDP interprétés |
+| **Services** | Identifier les services accessibles | Protocoles, produits et versions possibles |
+| **OS Detection** | Estimer le système d'exploitation | Empreinte et niveau de confiance |
+| **Vulnerability** | Évaluer les services détectés | Constats potentiels et éléments justificatifs |
+| **Complete Audit** | Enchaîner plusieurs moteurs | Rapport consolidé selon les capacités disponibles |
+| **Custom** | Définir les options manuellement | Analyse personnalisée |
+
+Le nom d'un profil ne garantit pas une couverture identique sur toutes les plateformes. Le plan affichera les moteurs réellement disponibles avant le lancement.
+
+### Exemple de parcours guidé
+
+1. L'utilisateur sélectionne **Port Scanning**.
+2. Il indique une adresse IP ou sélectionne un hôte déjà découvert.
+3. Il choisit **Quick**, **Standard**, **Full TCP** ou **Custom**.
+4. Ro0t_CLI affiche les ports et options concernés.
+5. L'utilisateur vérifie le périmètre et confirme.
+6. Le moteur effectue l'analyse.
+7. Les résultats sont enregistrés et affichés.
+8. L'utilisateur peut consulter les détails ou demander un briefing NVIDIA AI.
+
+---
+
+## 7. Comment utiliser Ro0t_CLI ?
+
+Ro0t_CLI est prévu pour fonctionner de deux manières complémentaires.
+
+### 7.1. Interface interactive — TUI
+
+L'utilisateur lance simplement l'application :
+
+```bash
+ro0t_cli
+```
+
+Le menu interactif permet ensuite de naviguer entre les fonctionnalités.
+
+Exemple de menu cible :
+
+```text
+┌──────────────────────────────────────────────────────────┐
+│                      RO0T_CLI                             │
+│             RUST NETWORK SECURITY SCANNER                 │
+├──────────────────────────────────────────────────────────┤
+│                                                          │
+│  [1] Network Discovery                                   │
+│  [2] Port Scanning                                       │
+│  [3] Service & Version Detection                         │
+│  [4] Operating System Detection                          │
+│  [5] Vulnerability Assessment                            │
+│  [6] Network Mapping                                     │
+│  [7] Complete Audit                                      │
+│  [8] Advanced Scan Options                               │
+│                                                          │
+│  [9] Scan History                                        │
+│  [10] Reports                                            │
+│  [11] Settings                                           │
+│  [0] Exit                                                │
+│                                                          │
+├──────────────────────────────────────────────────────────┤
+│  Engine : Rust Native                                    │
+│  Storage: SQLite                                         │
+│  AI     : NVIDIA (optional)                              │
+└──────────────────────────────────────────────────────────┘
+```
+
+*Maquette illustrative de l'interface visée ; elle ne signifie pas que tous ces écrans sont déjà implémentés.*
+
+### 7.2. Ligne de commande classique — CLI
+
+Les utilisateurs qui préfèrent écrire directement leurs commandes pourront accéder aux fonctions par des sous-commandes.
+
+Syntaxe envisagée :
+
+```bash
+# Afficher l'aide
+ro0t_cli --help
+
+# Vérifier l'environnement
+ro0t_cli doctor
+
+# Découvrir les hôtes d'un réseau autorisé
+ro0t_cli discover --target 192.0.2.0/24
+
+# Effectuer un scan de ports sur une cible autorisée
+ro0t_cli scan ports --target 192.0.2.10 --profile standard
+
+# Identifier les services
+ro0t_cli scan services --target 192.0.2.10
+
+# Estimer le système d'exploitation
+ro0t_cli scan os --target 192.0.2.10
+
+# Évaluer les vulnérabilités avec les contrôles disponibles
+ro0t_cli scan vulnerabilities --target 192.0.2.10
+
+# Consulter l'historique
+ro0t_cli history
+
+# Consulter les rapports
+ro0t_cli reports list
+
+# Accéder aux paramètres
+ro0t_cli settings
+```
+
+**Important :** ces commandes définissent l'interface utilisateur souhaitée. Leur disponibilité dépend de l'avancement réel du développement. Utiliser une adresse de documentation ou un réseau de laboratoire dans les exemples ; remplacer la cible uniquement par un système ou un réseau dont on a l'autorisation explicite d'effectuer l'analyse.
+
+### 7.3. Paramètres d'une analyse
+
+Selon le moteur et le profil sélectionnés, les paramètres pourront inclure :
+
+| Paramètre | Description |
+|---|---|
+| Target | Adresse IP, nom d'hôte ou plage autorisée |
+| Profile | Profil prédéfini ou personnalisé |
+| Ports | Ports ou plages de ports à examiner |
+| Protocol | TCP, UDP ou protocole pris en charge |
+| Detection | Services, versions ou système d'exploitation |
+| Timeout | Délai d'attente |
+| Concurrency | Nombre maximal de tâches simultanées |
+| Retries | Nombre de nouvelles tentatives, selon le moteur |
+| Interface | Interface réseau à utiliser, si nécessaire |
+| Output | Format et emplacement du rapport |
+
+Toutes les options ne seront pas disponibles pour tous les moteurs ou systèmes d'exploitation.
+
+---
+
+## 8. Exemples d'utilisation
+
+Les scénarios suivants décrivent l'expérience attendue. Ils ne constituent pas une garantie que les fonctionnalités sont déjà disponibles dans la version actuelle.
+
+### Scénario A — Découvrir les appareils de son laboratoire
+
+**Objectif :** obtenir une liste des appareils accessibles dans un réseau de test que l'utilisateur administre.
+
+Parcours :
+
+1. Ouvrir Ro0t_CLI.
+2. Choisir « Network Discovery ».
+3. Sélectionner l'interface réseau.
+4. Examiner le sous-réseau proposé.
+5. Confirmer le périmètre.
+6. Lancer la découverte.
+7. Consulter les hôtes trouvés.
+8. Sélectionner un hôte pour une analyse de ports distincte.
+
+### Scénario B — Trouver les ports accessibles d'une machine
+
+**Objectif :** connaître les ports accessibles sur un serveur de laboratoire.
+
+Parcours :
+
+1. Choisir « Port Scanning ».
+2. Entrer la cible autorisée.
+3. Sélectionner le profil « Standard » ou « Full TCP ».
+4. Examiner les paramètres proposés.
+5. Confirmer l'analyse.
+6. Consulter les ports et leurs états.
+
+### Scénario C — Comprendre les services détectés
+
+**Objectif :** aller au-delà de la liste des ports.
+
+Parcours :
+
+1. Sélectionner un hôte déjà analysé.
+2. Choisir « Service & Version Detection ».
+3. Vérifier les sondes et contrôles prévus.
+4. Lancer l'analyse.
+5. Consulter les protocoles et versions éventuellement identifiés.
+6. Examiner les niveaux de confiance et les preuves.
+
+### Scénario D — Obtenir une synthèse après un audit
+
+**Objectif :** comprendre rapidement un rapport technique.
+
+Parcours :
+
+1. Terminer une analyse autorisée.
+2. Enregistrer les résultats dans SQLite.
+3. Ouvrir le rapport.
+4. Demander un briefing NVIDIA AI, si l'intégration est configurée.
+5. Vérifier les observations et recommandations générées.
+
+Le briefing est une aide à l'interprétation. Les résultats techniques originaux restent la référence.
+
+---
+
+## 9. Interface CLI et interface TUI
+
+### CLI — simplicité et automatisation
+
+La CLI permet d'exécuter des actions depuis le terminal, d'utiliser les paramètres détaillés, de consulter l'historique et, à terme, d'intégrer Ro0t_CLI dans des workflows autorisés.
+
+### TUI — visualisation et accompagnement
+
+La TUI doit proposer :
+
+- un tableau de bord ;
+- une navigation au clavier ;
+- des formulaires de sélection ;
+- des menus de profils ;
+- des tableaux de résultats ;
+- un suivi des opérations ;
+- un historique ;
+- les paramètres de l'application ;
+- la configuration NVIDIA AI.
+
+### Animations et progression
+
+Ro0t_CLI prévoit une expérience terminal soignée, avec :
+
+- animation de démarrage ;
+- indicateurs de chargement ;
+- spinners ;
+- barres de progression ;
+- compteurs de cibles, ports ou tâches traités ;
+- état des moteurs ;
+- temps écoulé ;
+- messages de succès, avertissement et erreur.
+
+Les animations doivent refléter l'activité réelle du moteur. Un pourcentage ne sera affiché que si l'avancement peut être mesuré. Si le travail restant est inconnu, l'application utilisera un spinner ou un indicateur indéterminé.
+
+Les animations ne doivent pas ralentir le scan. Une sortie statique doit rester disponible pour les terminaux non interactifs, les journaux et les redirections de sortie.
+
+---
+
+## 10. Résultats, historique et rapports
+
+Les résultats doivent être structurés et conservés localement dans une base SQLite.
+
+### Informations à conserver
+
+Selon les fonctions utilisées :
+
+- identifiant de l'analyse ;
+- date et heure ;
+- cible et périmètre ;
+- profil et options ;
+- plateforme et capacités détectées ;
+- hôtes découverts ;
+- ports et états ;
+- services et versions possibles ;
+- estimations de système d'exploitation ;
+- constats de sécurité ;
+- éléments de preuve ;
+- durée et statut ;
+- version du moteur ;
+- avertissements et erreurs.
+
+### Historique
+
+L'utilisateur pourra retrouver ses analyses, examiner un ancien résultat, consulter le rapport associé et comparer deux analyses lorsque les schémas de données le permettront.
+
+### Formats d'export prévus
+
+- JSON : échange et traitement structuré ;
+- HTML : rapport lisible dans un navigateur ;
+- TXT : résumé simple dans un terminal ou un éditeur.
+
+Les clés API et autres secrets ne doivent jamais être enregistrés en clair dans la base de données ou dans les rapports.
+
+---
+
+## 11. Briefings avec NVIDIA AI
+
+Ro0t_CLI utilisera **NVIDIA comme unique fournisseur d'intelligence artificielle**.
+
+L'IA n'est pas le moteur de scan. Elle n'est pas nécessaire pour découvrir les hôtes, analyser les ports ou identifier les services.
+
+Son rôle est limité à la production d'un briefing **après les tests**, à partir des résultats structurés du moteur.
+
+### Ce que NVIDIA AI pourra faire
+
+- résumer les résultats ;
+- expliquer les ports et services observés ;
+- présenter les constats importants ;
+- expliquer les limites et incertitudes ;
+- aider à prioriser les vérifications ;
+- proposer des recommandations défensives ;
+- générer une synthèse destinée à un lecteur non spécialiste.
+
+### Ce que NVIDIA AI ne doit pas faire
+
+- démarrer ou piloter un scan ;
+- changer les cibles ;
+- exécuter des commandes ;
+- modifier les résultats du moteur ;
+- transformer une vulnérabilité potentielle en vulnérabilité confirmée sans preuve ;
+- remplacer l'analyse technique par une réponse générée.
+
+### Configuration prévue
+
+Depuis les paramètres, l'utilisateur pourra :
+
+- activer ou désactiver NVIDIA AI ;
+- ajouter une clé API ;
+- remplacer la clé ;
+- tester la connexion ;
+- supprimer la clé ;
+- sélectionner un modèle disponible ;
+- choisir la langue et le niveau de détail des briefings.
+
+La clé API sera stockée dans le gestionnaire de secrets du système lorsque celui-ci est disponible, et non en clair dans SQLite.
+
+### Respect de la confidentialité
+
+Les résultats de scan restent locaux par défaut. Avant toute transmission à l'API NVIDIA, Ro0t_CLI doit expliquer quelles informations seront envoyées et demander une confirmation, sauf préférence explicite définie par l'utilisateur.
+
+Si NVIDIA est indisponible ou si aucune clé n'est configurée, les scans, l'historique et les rapports techniques doivent continuer à fonctionner normalement.
+
+---
+
+## 12. Architecture technique
+
+Ro0t_CLI est conçu comme un workspace Rust composé de modules spécialisés.
+
+### Architecture prévue
+
+```text
+ro0t_cli/
+├── apps/
+│   └── ro0t/
+│
+├── crates/
+│   ├── r4-cli/             # Commandes et arguments
+│   ├── r4-tui/             # Interface interactive
+│   ├── r4-domain/          # Modèles métier
+│   ├── r4-core/            # Services communs
+│   ├── r4-platform/        # Adaptateurs Linux/Windows/macOS
+│   ├── r4-network/         # Interfaces et opérations réseau
+│   ├── r4-packets/         # Construction et analyse de paquets
+│   ├── r4-discovery/       # Découverte des hôtes
+│   ├── r4-scanner/         # Scan de ports
+│   ├── r4-service/         # Identification des services
+│   ├── r4-fingerprint/     # Empreintes système
+│   ├── r4-vuln/            # Évaluation des vulnérabilités
+│   ├── r4-signatures/      # Signatures et règles
+│   ├── r4-traceroute/      # Analyse de chemin réseau
+│   ├── r4-plugins/         # Extensions
+│   ├── r4-orchestrator/    # Orchestration des scans
+│   ├── r4-storage/         # SQLite et migrations
+│   ├── r4-reports/         # Export des rapports
+│   └── r4-ai/              # NVIDIA AI et briefings
+│
+├── data/                   # Signatures et règles versionnées
+├── migrations/             # Migrations SQLite
+├── tests/                  # Tests automatisés
+└── docs/                   # Documentation technique
+```
+
+### Technologies envisagées
+
+| Technologie | Utilisation |
+|---|---|
+| Rust | Langage principal |
+| Tokio | Traitement asynchrone |
+| Clap | Interface en ligne de commande |
+| Ratatui | Interface terminal interactive |
+| Crossterm | Gestion du terminal |
+| Indicatif | Animations et progression CLI |
+| pcap | Capture de paquets selon la plateforme |
+| etherparse | Analyse et construction de paquets |
+| socket2 | Sockets avancées |
+| network-interface | Découverte des interfaces |
+| Serde | Sérialisation |
+| TOML | Configuration |
+| SQLite / rusqlite | Stockage local |
+| reqwest | Communication HTTP avec NVIDIA |
+| keyring | Stockage sécurisé de la clé API |
+| tracing | Journalisation |
+
+Les versions seront choisies et vérifiées lors de l'implémentation. Certaines fonctionnalités réseau pourront nécessiter des composants ou permissions propres à chaque système, par exemple Npcap sous Windows ou les mécanismes de capture disponibles sur Linux et macOS.
+
+### Flux général d'une analyse
+
+```text
+Choix de l'utilisateur
+        |
+        v
+Validation de la cible et du périmètre
+        |
+        v
+Vérification des capacités de la plateforme
+        |
+        v
+Présentation du plan de scan
+        |
+        v
+Confirmation de l'utilisateur
+        |
+        v
+Orchestrateur Rust
+        |
+        v
+Moteur(s) de scan sélectionné(s)
+        |
+        v
+Normalisation des résultats
+        |
+        v
+Enregistrement SQLite
+        |
+        +--------------------------+
+        |                          |
+        v                          v
+Rapport technique          Briefing NVIDIA AI
+        |                          |
+        +------------+-------------+
+                     |
+                     v
+              Résultat final
+```
+
+---
+
+## 13. Sécurité et utilisation responsable
+
+Ro0t_CLI est destiné à l'apprentissage, à l'administration et à l'audit de systèmes et réseaux pour lesquels l'utilisateur dispose d'une autorisation.
+
+L'utilisateur est responsable de vérifier qu'il a le droit d'analyser une cible.
+
+### Règles de fonctionnement
+
+- afficher clairement les cibles et le périmètre ;
+- demander une confirmation avant une analyse dans le mode interactif par défaut ;
+- empêcher l'élargissement silencieux du périmètre ;
+- appliquer des limites de concurrence et des délais raisonnables ;
+- gérer l'annulation d'une opération ;
+- vérifier les capacités et les privilèges avant un scan spécialisé ;
+- protéger les secrets et les données enregistrées ;
+- signaler les résultats incertains ;
+- privilégier les contrôles de vulnérabilités non destructifs.
+
+Les exemples de ce README sont fournis à des fins de documentation. Ils ne donnent pas l'autorisation d'analyser des systèmes tiers.
+
+---
+
+## 14. État du projet
+
+Ro0t_CLI est un projet en cours de conception et de développement. La vision et l'architecture cible sont décrites dans ce document ; la présence d'une fonctionnalité dans la liste ne signifie pas qu'elle est déjà implémentée.
+
+Cette section devra être mise à jour à chaque version publiée.
+
+| Domaine | Objectif | État |
+|---|---|---|
+| Architecture Rust | Cargo Workspace et contrats entre modules | Partiel — workspace compilé |
+| CLI | Commandes, aide et diagnostic | Partiel — `doctor` vérifié sous Windows |
+| TUI | Dashboard et navigation | À implémenter / vérifier |
+| Animations | Progression réelle et spinners | À implémenter / vérifier |
+| Network Discovery | Découverte d'hôtes | À implémenter / vérifier |
+| TCP Scanner | Analyse TCP | À implémenter / vérifier |
+| UDP Scanner | Analyse UDP | À implémenter / vérifier |
+| Service Detection | Identification des services | À implémenter / vérifier |
+| OS Fingerprinting | Empreintes système | À implémenter / vérifier |
+| Vulnerability Assessment | Évaluation non destructive | À implémenter / vérifier |
+| SQLite | Historique et persistance | À implémenter / vérifier |
+| Reports | Exports JSON, HTML, TXT | À implémenter / vérifier |
+| NVIDIA AI | Briefings post-scan | À implémenter / vérifier |
+| Linux | Compatibilité testée | À vérifier |
+| Windows | Compatibilité testée | Foundation vérifiée |
+| macOS | Compatibilité testée | À vérifier |
+
+Les statuts devront évoluer uniquement sur la base d'implémentations et de tests réels : **Non commencé**, **En cours**, **Partiel**, **Implémenté**, **Vérifié**.
+
+---
+
+## 15. Feuille de route
+
+### Phase 0 — Fondations
+
+- Initialisation du workspace Rust.
+- Modèles métier et gestion des erreurs.
+- Configuration TOML.
+- Journalisation.
+- Abstraction multiplateforme.
+- Commande de diagnostic `doctor`.
+
+### Phase 1 — Découverte réseau
+
+- Détection des interfaces.
+- Identification des sous-réseaux.
+- Découverte d'hôtes dans un laboratoire.
+- Stockage des résultats.
+
+### Phase 2 — Scan de ports
+
+- TCP Connect.
+- Classification des états.
+- Gestion des ports et profils.
+- Méthodes reposant sur les paquets bruts selon les capacités de la plateforme.
+- UDP.
+
+### Phase 3 — Détection des services
+
+- Reconnaissance des protocoles.
+- Signatures indépendantes.
+- Identification des versions lorsque possible.
+
+### Phase 4 — Empreintes des systèmes
+
+- Collecte des caractéristiques réseau.
+- Base d'empreintes.
+- Niveaux de confiance.
+
+### Phase 5 — Évaluation des vulnérabilités
+
+- Règles de détection.
+- Corrélation CVE.
+- Contrôles non destructifs.
+- Preuves et recommandations.
+
+### Phase 6 — Fonctions avancées
+
+- IPv6.
+- Traceroute.
+- Protocoles supplémentaires.
+- Options avancées et extensions.
+
+### Phase 7 — Expérience utilisateur
+
+- TUI complète.
+- Animations du CLI.
+- Tableau de bord dynamique.
+- Gestion des profils.
+
+### Phase 8 — Stockage et rapports
+
+- Historique complet.
+- Comparaison des analyses.
+- Exports professionnels.
+
+### Phase 9 — NVIDIA AI
+
+- Gestion de la clé.
+- Connexion à l'API NVIDIA.
+- Génération des briefings après les tests.
+
+### Phase 10 — Stabilisation et distribution
+
+- Tests Linux, Windows et macOS.
+- CI.
+- Documentation d'installation.
+- Builds et packages.
+- Vérification des performances.
+
+La parité fonctionnelle avec les principales capacités de Nmap constitue un objectif à long terme. Elle devra être évaluée moteur par moteur et plateforme par plateforme, sans annoncer de fonctionnalité non testée.
+
+---
+
+## 16. Installation et développement
+
+La fondation du dépôt est compilable et testée. Pour l'instant, il n'existe
+pas encore d'installateur Windows, de paquet Linux ou d'application macOS :
+l'utilisateur lambda peut toutefois essayer la CLI depuis les sources.
+
+### Windows — installation la plus simple
+
+1. Installer **Git** depuis <https://git-scm.com/download/win>.
+2. Installer **Rust** depuis <https://rustup.rs/> puis rouvrir PowerShell.
+3. Télécharger ou cloner le projet.
+4. Ouvrir PowerShell dans le dossier `Ro0t_h4ck CLI`.
+5. Compiler et lancer l'application :
+
+```powershell
+cargo build --release -p ro0t_cli
+.\target\release\ro0t_cli.exe doctor
+```
+
+Le fichier exécutable est ensuite disponible ici :
+
+```text
+target\release\ro0t_cli.exe
+```
+
+Pour lancer l'application depuis n'importe quel dossier, l'utilisateur peut
+ajouter ce dossier à son `PATH`, après avoir décidé lui-même de cette
+modification :
+
+```powershell
+$exe = (Resolve-Path ".\target\release\ro0t_cli.exe").Path
+Copy-Item $exe "$env:LOCALAPPDATA\Microsoft\WindowsApps\ro0t_cli.exe"
+ro0t_cli doctor
+```
+
+### Linux
+
+Installer Rust via rustup, puis depuis le dossier du projet :
+
+```bash
+cargo build --release -p ro0t_cli
+./target/release/ro0t_cli doctor
+```
+
+Selon la distribution, Git, `curl`, `build-essential` ou les outils
+de compilation peuvent être nécessaires. Les fonctions réseau avancées peuvent
+demander des permissions ou composants supplémentaires.
+
+### macOS
+
+Installer Rust via rustup, puis depuis le dossier du projet :
+
+```bash
+cargo build --release -p ro0t_cli
+./target/release/ro0t_cli doctor
+```
+
+Les outils Xcode Command Line Tools peuvent être nécessaires :
+
+```bash
+xcode-select --install
+```
+
+### Vérifications pour les développeurs
+
+Depuis la racine du dépôt :
+
+```bash
+# Vérifier le workspace
+cargo check --workspace
+
+# Formater le code
+cargo fmt --all
+
+# Exécuter les vérifications Clippy
+cargo clippy --workspace --all-targets
+
+# Exécuter les tests
+cargo test --workspace
+
+# Compiler l'application
+cargo build --workspace
+
+# Afficher les capacités détectées
+cargo run -p ro0t_cli -- doctor
+```
+
+---
+
+## 17. Contribution
+
+Les contributions sont les bienvenues lorsque les règles du dépôt seront publiées.
+
+Les contributions pourront notamment concerner :
+
+- les moteurs réseau ;
+- les signatures de services ;
+- les tests de protocoles ;
+- la compatibilité multiplateforme ;
+- l'interface CLI et TUI ;
+- les rapports ;
+- les améliorations de documentation.
+
+Toute contribution doit :
+
+1. respecter l'architecture et les interfaces existantes ;
+2. inclure des tests adaptés ;
+3. documenter les limitations ;
+4. respecter les licences des dépendances et données ;
+5. ne pas introduire de comportement destructif ou non autorisé.
+
+Avant de contribuer, consulter les consignes du dépôt et ouvrir une discussion sur les changements importants.
+
+---
+
+## 18. Licence
+
+Le dépôt utilise la licence MIT.
+
+Les licences des bibliothèques, bases de signatures, règles et sources de données devront être vérifiées individuellement. Le projet ne doit pas incorporer de code ou de données dont les conditions de redistribution ne sont pas respectées.
+
+---
+
+## Conclusion
+
+**Ro0t_CLI veut rendre le scanning réseau plus accessible sans simplifier à l'excès la réalité technique.**
+
+Un débutant doit pouvoir choisir une opération, définir une cible, sélectionner un profil et comprendre les résultats sans connaître toutes les commandes, options ou scripts d'un outil spécialisé.
+
+Un utilisateur avancé doit pouvoir accéder aux paramètres détaillés, contrôler le périmètre, examiner les preuves et personnaliser ses analyses.
+
+Le projet poursuit donc deux objectifs complémentaires : faciliter l'utilisation des outils de scan et développer un moteur réseau Rust indépendant, modulaire et multiplateforme.
+
+**Choisir. Configurer. Vérifier. Scanner. Comprendre.**
+
+*Ro0t_CLI — Network scanning made accessible.*

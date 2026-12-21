@@ -1,0 +1,24 @@
+[workspace]
+members = [
+    "apps/ro0t",
+    "crates/r4-common",
+    "crates/r4-domain",
+    "crates/r4-core",
+    "crates/r4-platform",
+    "crates/r4-network",
+    "crates/r4-cli",
+    "crates/r4-tui",
+]
+resolver = "3"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive"] }
+ipnet = "2.11"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1.18", features = ["serde", "v4"] }
+
