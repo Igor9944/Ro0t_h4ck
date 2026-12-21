@@ -133,6 +133,7 @@ jobs:
         run: rustup target add ${{ matrix.target }}
 
       - name: Run native-target tests
+        if: ${{ matrix.run_native_tests }}
         run: cargo test --workspace --target ${{ matrix.target }}
 
       - name: Build release binary

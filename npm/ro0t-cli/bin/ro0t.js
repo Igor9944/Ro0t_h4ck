@@ -7,8 +7,8 @@ const { spawn } = require("node:child_process");
 
 function getBinaryPath(
   packageRoot = path.resolve(__dirname, ".."),
-  platform = process.platform,
-  arch = process.arch
+  platform = process.env.RO0T_TEST_PLATFORM || process.platform,
+  arch = process.env.RO0T_TEST_ARCH || process.arch
 ) {
   const { resolvePlatform } = require("../scripts/resolve-platform");
   const target = resolvePlatform(platform, arch);
