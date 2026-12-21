@@ -108,6 +108,7 @@ jobs:
             archive: ro0t-macos-arm64
             binary: ro0t
             run_native_tests: false
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source (SHA-256)
         env:
