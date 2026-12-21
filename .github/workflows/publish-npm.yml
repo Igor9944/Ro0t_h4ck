@@ -20,8 +20,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Check out source (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch origin
+          git checkout ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

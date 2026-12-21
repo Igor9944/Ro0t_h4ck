@@ -20,12 +20,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
-      - name: Configure Git SHA-256
-        run: git init --object-format=sha256
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Check out source (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch origin
+          git checkout ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -50,12 +52,14 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Configure Git SHA-256
-        run: git init --object-format=sha256
-      - name: Check out source
-        uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
+      - name: Check out source (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch origin
+          git checkout ${{ github.sha }}
 
       - name: Install stable Rust and quality components
         run: |
