@@ -1,15 +1,19 @@
 # Installation de Ro0t_CLI
 
-## Installation npm (après publication)
+Le moteur est un exécutable Rust. npm ne fait que distribuer ce binaire : il
+n'y a pas de réimplémentation Node.js, pas de Rust/Cargo ni de Docker à
+installer pour l'utilisateur.
 
-Le package `ro0t-cli` n'est pas encore publié sur npm. Une fois la première
-release publiée, Node.js 18 ou une version plus récente et npm suffiront; Rust,
-Cargo et Docker ne sont pas nécessaires.
+> **État actuel : le package `ro0t-cli` n'est pas encore publié et aucune
+> release GitHub n'existe encore.** Les commandes ci-dessous sont prêtes ;
+> en l'état, une installation échoue avec un message explicite (manifeste de
+> release absent) plutôt que d'installer un binaire non vérifié. Après la
+> première release et la publication npm, la procédure fonctionne telle
+> quelle.
 
-Le package npm contient le manifeste SHA-256 de la release. L'installateur le
-vérifie avant d'extraire ou d'exécuter le binaire téléchargé.
+Prérequis : Node.js 18 ou plus récent et npm. Aucun Rust, Cargo ou Docker.
 
-### Windows — PowerShell, CMD ou Windows Terminal
+## Windows — PowerShell, CMD ou Windows Terminal
 
 ```powershell
 npm install -g ro0t-cli
@@ -20,69 +24,178 @@ ro0t discover
 where.exe ro0t
 ```
 
-Ouvrez un nouveau terminal après l'installation si la session courante ne
-reconnaît pas encore la commande. Si `where.exe ro0t` ne trouve rien, vérifiez
-le préfixe global avec `npm config get prefix`; sur une installation npm
-standard, les exécutables globaux Windows sont généralement dans `%APPDATA%\npm`.
-Ne modifiez le PATH utilisateur que si ce dossier est absent du PATH et que la
-commande ne fonctionne toujours pas dans un nouveau terminal.
+Ouvrez un **nouveau terminal** après l'installation si la session courante
+ne reconnaît pas encore `ro0t`. Sur une installation npm standard, les
+exécutables globaux Windows sont dans le préfixe global (généralement
+`%APPDATA%\npm`), déjà présent dans le PATH. Si `where.exe ro0t` ne trouve
+rien dans un nouveau terminal :
 
-Désinstaller :
+1. vérifiez le préfixe : `npm config get prefix` ;
+2. vérifiez que le dossier est bien dans le PATH (selon votre configuration
+   d'npm/systeme) ;
+3. n'éditez pas le PATH manuellement si l'installation globale fonctionne
+   déjà ; ne le faites que si le dossier du préfixe est réellement absent.
+
+Désinstallation :
 
 ```powershell
 npm uninstall -g ro0t-cli
 ```
 
-### Linux
+Mise à jour (elle n'installe rien tout seule) :
 
-```sh
-npm install -g ro0t-cli
-ro0t --version
-ro0t doctor
-ro0t --help
-ro0t discover
-command -v ro0t
-```
-
-Avec un gestionnaire Node par utilisateur (par exemple nvm), les exécutables
-globaux npm sont généralement déjà dans le PATH du terminal configuré par ce
-gestionnaire.
-
-```sh
-npm uninstall -g ro0t-cli
-```
-
-### macOS
-
-```sh
-npm install -g ro0t-cli
-ro0t --version
-ro0t doctor
-ro0t --help
-ro0t discover
-command -v ro0t
-```
-
-```sh
-npm uninstall -g ro0t-cli
-```
-
-## Version et mise à jour
-
-`ro0t update` vérifie la version publiée sur npm et affiche la commande
-recommandée sans modifier l'installation :
-
-```sh
+```powershell
+ro0t update
 npm update -g ro0t-cli
 ```
 
-## Plateformes prévues et statut de validation
+`ro0t update` consulte le registre npm et affiche la dernière version ; il ne
+télécharge ni n'installe rien. `npm update -g ro0t-cli` est la commande qui
+met à jour le paquet et relance l'installeur (nouveau binaire vérifié).
 
-La release automatise des builds/tests natifs pour Windows x64/ARM64, Linux
-x64/ARM64 et macOS Intel x64/Apple Silicon ARM64. Aucune cible ne doit être
-considérée supportée avant réussite de son build et de ses tests sur le runner
-correspondant. La publication npm est déclenchée séparément et manuellement,
-après revue et publication de la release GitHub.
+### Premier scan local
 
-Les sondes TCP actives restent limitées aux adresses loopback (`127.0.0.0/8`
-et `::1`) sur toutes les plateformes.
+```powershell
+ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes
+```
+
+Sur Windows PowerShell, mettez la liste de ports entre guillemets : la
+version de PowerShell peut transmettre une liste non quotnée comme une
+unique chaîne avec des espaces, ou comme plusieurs arguments. Le CLI accepte
+aussi les séparateurs espaces/virgules, mais les guillemets sont plus
+déterministes. Le port doit être en écoute locale pour être rapporté
+`Open` ; un port sans réponse est `TimedOut`, une connexion refusée est
+`Closed`.
+
+Les sondes actives ne sont acceptées que sur `127.0.0.0/8` et `::1`. Toute
+autre cible est refusée par le moteur, même avec `--yes`.
+
+## Linux
+
+```sh
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+ro0t --help
+ro0t discover
+command -v ro0t
+```
+
+Avec un gestionnaire Node par utilisateur (nvm, fnm, volta), le préfixe
+global est généralement déjà dans le PATH configuré par ce gestionnaire.
+
+```sh
+npm uninstall -g ro0t-cli
+```
+
+Exemple de scan local (guillemets recommandés dans les shells interpréteurs
+de listes) :
+
+```sh
+ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes
+```
+
+## macOS
+
+```sh
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+ro0t --help
+ro0t discover
+command -v ro0t
+```
+
+```sh
+npm uninstall -g ro0t-cli
+```
+
+Sur Apple Silicon, l'installateur choisit `macos-arm64` ; sur Intel,
+`macos-x64`. Le binaire est vérifié par SHA-256 avant exécution.
+
+## Vérification après installation
+
+```powershell
+ro0t --version     # affiche : ro0t 0.1.0
+ro0t --help        # Usage: ro0t <COMMAND>
+ro0t doctor        # capacités réellement implémentées/limites
+ro0t discover      # interfaces locales, sans sonde LAN
+where.exe ro0t     # Windows : chemins des shims ro0t/ro0t.cmd
+```
+
+Un scan local doit afficher un `Scan ID` et un état `Completed` ; les
+résultats sont consultables avec `ro0t history`, `ro0t results --scan <ID>`
+et `ro0t reports --scan <ID> --format json --output <fichier>`. Les
+exports refusent d'écraser un fichier existant.
+
+## Comment l'installeur fonctionne
+
+1. détecte l'OS et l'architecture (`win32-x64`, `linux-arm64`, `darwin-arm64`, ...) ;
+2. lit le manifeste de release épinglé dans le paquet ;
+3. sélectionne l'asset exact pour la cible ;
+4. télécharge l'archive depuis GitHub Releases (timeout 30 s, limite 100 MiB) ;
+5. vérifie son SHA-256 **avant** extraction ;
+6. vérifie que l'archive ne contient qu'un fichier régulier, le binaire attendu ;
+7. extrait dans un temporaire, lance `ro0t --version` et exige la bonne version ;
+8. installe le binaire dans `node_modules/ro0t-cli/vendor/<cible>/` de façon
+   atomique, puis recommande la vérification.
+
+Aucun binaire non vérifié n'est exécuté. Le lanceur ne télécharge rien : sans
+binaire, il affiche une erreur et suggère `npm install -g ro0t-cli` ou
+`npm rebuild -g ro0t-cli`.
+
+`RO0T_RELEASES_URL` peut pointer vers un miroir interne (tests/réseau fermé) ;
+le manifeste et les SHA-256 restent épinglés dans le paquet.
+
+## Erreurs courantes
+
+| Message / situation | Cause et action |
+|---|---|
+| `Unsupported platform or architecture` | OS/arch non listé (ex. FreeBSD, ia32). Aucune installation. |
+| `Unable to reach release archive` / timeout | réseau, pare-feu, proxy, miroir inaccessible. Vérifier la connexion et `RO0T_RELEASES_URL` si miroir. |
+| `was not found (HTTP 404)` | tag/asset absent : release GitHub pas encore publiée ou version différente. |
+| `SHA-256 mismatch` | téléchargement corrompu ou manifeste incohérent : relancer l'installation ; si ça persiste, signaler. |
+| `Release archive must contain only ...` | asset non conforme au format attendu : ne pas utiliser, signaler. |
+| `Downloaded binary failed its --version check` | binaire incompatible ou mauvaise version : ne pas utiliser, signaler. |
+| Permission / `EACCES` / `EPERM` | préfixe global non inscriptible : vérifier `npm config get prefix`, corriger les droits ou installer pour l'utilisateur. |
+| `The ro0t binary is missing ...` | postinstall non exécuté (scripts ignorés) ou installation partielle : `npm rebuild -g ro0t-cli` ou réinstaller. |
+| `ro0t` n'est pas reconnu | nouveau terminal, préfixe global absent du PATH, ou installation locale au lieu de globale. |
+
+Si npm signale que les scripts d'installation ne sont pas autorisés (npm
+récent avec politique `allow-scripts`), autorisez le paquet pour cette
+installation (`npm install -g --allow-scripts=ro0t-cli ro0t-cli` selon la
+version d'npm) ou configurez la politique selon votre organisation, puis
+réessayez. L'installeur reste la seule étape qui télécharge du code natif.
+
+## Limites et commandes non implémentées
+
+- Sondes TCP actives : loopback uniquement (`127.0.0.0/8`, `::1`).
+- Découverte active LAN, UDP, détection de services, empreinte OS,
+  évaluation de vulnérabilités, TUI et NVIDIA : non implémentés ; `ro0t
+  settings`, `ro0t tui` et les types `--kind` correspondants retournent une
+  erreur explicite (code de sortie non nul).
+- `ro0t update` ne nécessite que `curl` dans le PATH pour consulter le
+  registre ; Windows 10+ l'inclut.
+- Aucune donnée utilisateur n'est collectée par le package npm ; l'installeur
+  ne télécharge que l'asset vérifié de la release.
+
+## Développement : tester l'installeur sans publier
+
+Les tests automatisés construisent une archive et un manifeste temporaires,
+les servent sur HTTP local, puis vérifient le téléchargement, le SHA-256,
+l'extraction, l'exécution du binaire et le code de sortie du lanceur. Avec le
+binaire natif compilé :
+
+```sh
+# depuis la racine du dépôt
+cargo build --release -p ro0t_cli --bin ro0t
+
+RO0T_TEST_BINARY="$PWD/target/release/ro0t" \
+RO0T_TEST_PLATFORM=linux RO0T_TEST_ARCH=x64 \
+  npm test --prefix npm/ro0t-cli
+```
+
+Sous Windows, utilisez `target\release\ro0t.exe`, `RO0T_TEST_PLATFORM=win32`
+et `RO0T_TEST_ARCH=x64`. Le test d'intégration est ignoré automatiquement
+sans `RO0T_TEST_BINARY` ; les tests unitaires restent exécutés. Voir
+[DISTRIBUTION.md](DISTRIBUTION.md#tests).

@@ -62,10 +62,17 @@ async function main(args = process.argv.slice(2), options = {}) {
   const packageRoot = options.packageRoot || path.resolve(__dirname, "..");
   const binaryPath = options.binaryPath || getBinaryPath(packageRoot);
   if (!fs.existsSync(binaryPath)) {
-    throw new Error(
-      `The ro0t binary is missing at ${binaryPath}. Reinstall with "npm install -g ro0t-cli" or run "npm rebuild -g ro0t-cli".`
-    );
-  }
+      throw new Error(
+        `The ro0t binary is missing at ${binaryPath}. Reinstall with "npm install -g ro0t-cli" or run "npm rebuild -g ro0t-cli".`
+      );
+    }
+    try {
+      fs.accessSync(binaryPath, fs.constants.X_OK);
+    } catch {
+      throw new Error(
+        `The ro0t binary is not executable at ${binaryPath}. Reinstall with "npm install -g ro0t-cli" or run "npm rebuild -g ro0t-cli".`
+      );
+    }
 
   return runCli(binaryPath, args, options.spawnProcess || spawn, options.signalSource || process);
 }

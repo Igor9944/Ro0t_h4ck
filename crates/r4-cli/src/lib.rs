@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 /// Parsed application arguments.
 #[derive(Debug, Parser)]
-#[command(name = "ro0t", version)]
+#[command(name = "ro0t", bin_name = "ro0t", version)]
 #[command(about = "Scanner réseau Rust — les sondes actives sont limitées à localhost")]
 pub struct Cli {
     /// Application command.
@@ -134,7 +134,7 @@ pub enum ReportFormatArg {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
 
     #[test]
     fn parses_loopback_tcp_scan_options() {
@@ -215,5 +215,11 @@ mod tests {
             Cli::try_parse_from(["ro0t", "update"]).unwrap().command,
             Commands::Update
         ));
+    }
+
+    #[test]
+    fn public_help_uses_ro0t_regardless_of_the_executable_name() {
+        let help = Cli::command().render_help().to_string();
+        assert!(help.contains("Usage: ro0t"), "help was:\n{help}");
     }
 }

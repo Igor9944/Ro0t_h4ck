@@ -23,6 +23,20 @@ Cette référence décrit les commandes réellement disponibles.
 Remplacez `UUID` par le Scan ID affiché à la fin de chaque scan. Le rapport est
 créé uniquement si le chemin de sortie n'existe pas déjà.
 
+`ro0t` sans sous-commande affiche l'aide publique et renvoie le code 0. Sur
+Windows PowerShell, mettez les listes de ports entre guillemets
+(`--ports "22,80,443"`) : PowerShell peut transmettre une liste non quotnée
+comme une chaîne avec espaces ou comme plusieurs arguments. Le CLI accepte
+également les séparateurs espaces/virgules.
+
+## Codes de sortie
+
+| Code | Signification |
+|---|---|
+| 0 | Succès, aide ou version |
+| 1 | Erreur d'exécution (cible hors loopback, commande non implémentée, scan en échec, fichier de sortie existant, etc.) |
+| 2 | Erreur d'arguments Clap (option manquante/invalide, sous-commande inconnue) |
+
 ## Base de données
 
 La base `roothacker.db` est créée dans le répertoire de données utilisateur.

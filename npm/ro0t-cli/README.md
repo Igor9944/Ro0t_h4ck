@@ -1,34 +1,93 @@
 # ro0t-cli
 
-The npm distribution wrapper for the Rust-powered `ro0t` CLI.
+Distribution npm du lanceur pour le CLI Rust `ro0t`. Le moteur réseau reste
+implémenté en Rust : ce package ne contient aucune réimplémentation Node.js et
+ne remplace aucune commande existante.
 
-## Install
+## État
+
+Le package n'est pas encore publié et aucune release GitHub n'existe. Le
+manifeste `release-manifest.json` est injecté par le workflow de publication
+à partir de la release GitHub juste avant `npm publish`. Sans manifeste,
+l'installation refuse de télécharger un binaire non vérifié.
+
+Une fois publié :
 
 ```sh
 npm install -g ro0t-cli
-ro0t --help
 ro0t --version
+ro0t --help
 ro0t doctor
+ro0t discover
 ```
 
-Node.js 18 or newer and npm are required. Installation downloads the matching
-archive from the official GitHub Release, verifies its SHA-256 against the
-release manifest embedded in the npm package, extracts the binary, and checks
-`ro0t --version`. No Rust or Cargo installation is needed.
+Node.js 18+ et npm sont requis. Pas de Rust, Cargo ou Docker.
 
-The first release is not published yet. Once available, the package supports
-Windows, Linux, and macOS on x64 and ARM64, subject to successful release CI
-for each target.
+## Installation et vérification
 
-`ro0t update` only checks the published npm version and prints the package
-manager command; it never installs an update automatically:
+L'installeur (`scripts/install.js`, lancé par `postinstall`) :
+
+1. détecte l'OS/architecture (win32/linux/darwin x64/arm64) ;
+2. lit le manifeste de release épinglé et sélectionne le seul asset correspondant ;
+3. télécharge l'archive depuis GitHub Releases (timeout 30 s, 100 MiB max) ;
+4. vérifie le SHA-256 avant extraction ;
+5. vérifie que l'archive ne contient qu'un fichier régulier, le binaire attendu ;
+6. extrait dans un temporaire, lance `ro0t --version` et exige la bonne version ;
+7. installe atomiquement dans `vendor/<cible>/` et nettoie le temporaire.
+
+Aucun binaire non vérifié n'est exécuté. Le lanceur (`bin/ro0t.js`) ne
+télécharge pas : il localise le binaire, transmet stdin/stdout/stderr, tous
+les arguments, le code de sortie et les signaux, et affiche une erreur explicite
+si le binaire manque ou n'est pas exécutable.
+
+Sur Windows PowerShell, mettez les listes de ports entre guillemets :
+`ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes`. Le CLI accepte aussi
+des séparateurs espaces/virgules, mais les guillemets sont plus déterministes.
+
+`ro0t` sans sous-commande affiche l'aide (code 0). Les sondes actives restent
+limitées au loopback ; les commandes non implémentées (`settings`, `tui`,
+types `--kind` correspondants) retournent des messages explicites.
+
+## Mise à jour / désinstallation
 
 ```sh
+ro0t update
 npm update -g ro0t-cli
+npm uninstall -g ro0t-cli
 ```
 
-Uninstall with `npm uninstall -g ro0t-cli`.
+`ro0t update` ne consulte que le registre npm et affiche la commande ; il
+n'installe jamais rien automatiquement.
 
-The scanner's current active TCP probes are restricted to loopback addresses.
-See the [main project documentation](https://github.com/Igor9944/Ro0t_h4ck)
-for implemented commands and security limits.
+## Tests
+
+```sh
+npm test
+```
+
+Les tests unitaires couvrent la résolution de plateformes, le SHA-256, les
+manifests, l'extraction d'une archive unique, les erreurs 404/manifeste et le
+lanceur (args/code de sortie/binaire manquant/signaux).
+
+Avec un binaire natif compilé, les tests d'intégration et le E2E du lanceur
+s'exécutent réellement (serveur HTTP local, archive/manifeste temporaires) :
+
+```sh
+RO0T_TEST_BINARY="$PWD/target/release/ro0t" \
+RO0T_TEST_PLATFORM=linux RO0T_TEST_ARCH=x64 npm test
+```
+
+Sous Windows : `target\release\ro0t.exe`, `RO0T_TEST_PLATFORM=win32`,
+`RO0T_TEST_ARCH=x64`. Sans `RO0T_TEST_BINARY`, ces tests natifs sont ignorés.
+
+Pour un miroir interne ou un test manuel : `RO0T_RELEASES_URL` (le manifeste
+et les SHA-256 restent épinglés dans le paquet).
+
+## Limites
+
+- Sondes TCP actives : loopback uniquement.
+- Découverte LAN active, UDP, services, OS, vulnérabilités, TUI et NVIDIA non
+  implémentés ; messages explicites conservés.
+- Le package n'est pas publié et aucune release GitHub n'existe à ce jour.
+- Voir le dépôt pour le modèle de sécurité, les limites et le statut des
+  plateformes.

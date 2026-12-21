@@ -1,5 +1,5 @@
 use anyhow::{Context, bail};
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use r4_cli::{Cli, Commands, ProfileArg, ReportFormatArg, ScanKind};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
 use r4_domain::{ScanEvent, ScanEventKind, ScanPlan, ScanProfile, parse_ports};
@@ -25,11 +25,18 @@ pub async fn run() -> anyhow::Result<()> {
         )
         .init();
 
+    if std::env::args_os().nth(1).is_none() {
+        let mut command = Cli::command();
+        command.print_help()?;
+        println!();
+        return Ok(());
+    }
+
     match Cli::parse().command {
         Commands::Doctor => doctor(),
         Commands::Discover { target, ports, yes } => {
             if let Some(target) = target {
-                let ports = parse_ports(&ports)?;
+                let ports = parse_port_list(&ports)?;
                 run_tcp_scan(target, ports, ScanProfile::Custom, 800, 16, yes).await
             } else {
                 print_interfaces()
@@ -258,12 +265,24 @@ fn address_capacity(prefix: u8, address: IpAddr) -> String {
     }
 }
 
+/// PowerShell can hand a comma-separated list to a native command as one
+/// space-separated string (`--ports 8000,22`). Treat commas and whitespace as
+/// separators without changing the engine's comma/range syntax.
+fn parse_port_list(input: &str) -> anyhow::Result<Vec<u16>> {
+    let normalized = input
+        .split(|character: char| character == ',' || character.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok(parse_ports(&normalized)?)
+}
+
 fn select_ports(
     profile: ProfileArg,
     custom_ports: Option<&str>,
 ) -> anyhow::Result<(Vec<u16>, ScanProfile)> {
     if let Some(custom_ports) = custom_ports {
-        return Ok((parse_ports(custom_ports)?, ScanProfile::Custom));
+        return Ok((parse_port_list(custom_ports)?, ScanProfile::Custom));
     }
 
     match profile {
@@ -617,6 +636,12 @@ mod tests {
             select_ports(ProfileArg::Quick, Some("22,80")).unwrap(),
             (vec![22, 80], ScanProfile::Custom)
         );
+    }
+
+    #[test]
+    fn accepts_whitespace_separated_lists_sent_by_powershell() {
+        assert_eq!(parse_port_list("8000 22").unwrap(), vec![22, 8000]);
+        assert_eq!(parse_port_list("80, 443").unwrap(), vec![80, 443]);
     }
 
     #[test]

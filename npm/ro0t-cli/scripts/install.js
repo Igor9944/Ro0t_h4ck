@@ -1,16 +1,12 @@
 "use strict";
 
-const { execFile } = require("node:child_process");
-const { createWriteStream } = require("node:fs");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { pipeline } = require("node:stream/promises");
-const { promisify } = require("node:util");
 const { resolvePlatform } = require("./resolve-platform");
 const { verifyBinary, verifySha256 } = require("./verify-binary");
+const { extractArchive } = require("./archive");
 
-const execFileAsync = promisify(execFile);
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 30000;
 const RELEASES_URL = "https://github.com/Igor9944/Ro0t_h4ck/releases/download";
@@ -75,55 +71,7 @@ async function readResponse(url, description, maxBytes = MAX_ARCHIVE_BYTES) {
   }
 }
 
-async function extractArchive(archivePath, destination, binaryName) {
-  let stdout;
-  let details;
-  try {
-    ({ stdout } = await execFileAsync("tar", ["-tzf", archivePath], {
-      encoding: "utf8",
-      maxBuffer: 1024 * 1024,
-      timeout: REQUEST_TIMEOUT_MS,
-      windowsHide: true
-    }));
-    ({ stdout: details } = await execFileAsync("tar", ["-tvzf", archivePath], {
-      encoding: "utf8",
-      maxBuffer: 1024 * 1024,
-      timeout: REQUEST_TIMEOUT_MS,
-      windowsHide: true
-    }));
-  } catch (error) {
-    throw new Error(`Unable to inspect the release archive: ${error.message}`);
-  }
 
-  const entries = stdout.split(/\r?\n/).filter(Boolean);
-  const entryDetails = details.split(/\r?\n/).filter(Boolean);
-  if (
-    entries.length !== 1 ||
-    entries[0] !== binaryName ||
-    entryDetails.length !== 1 ||
-    !entryDetails[0].startsWith("-")
-  ) {
-    throw new Error(`Release archive must contain only ${binaryName} at its root.`);
-  }
-
-  await fs.mkdir(destination, { recursive: true });
-  try {
-    await execFileAsync("tar", ["-xzf", archivePath, "-C", destination], {
-      encoding: "utf8",
-      timeout: REQUEST_TIMEOUT_MS,
-      windowsHide: true
-    });
-  } catch (error) {
-    throw new Error(`Unable to extract the release archive: ${error.message}`);
-  }
-
-  const binaryPath = path.join(destination, binaryName);
-  const stat = await fs.lstat(binaryPath).catch(() => null);
-  if (!stat || !stat.isFile() || stat.size === 0 || stat.size > MAX_ARCHIVE_BYTES) {
-    throw new Error(`Extracted binary ${binaryName} is missing, not a regular file, empty, or oversized.`);
-  }
-  return binaryPath;
-}
 
 function getReleaseAsset(manifest, version, target) {
   if (!manifest || manifest.schemaVersion !== 1 || manifest.version !== version || !Array.isArray(manifest.assets)) {
@@ -151,8 +99,8 @@ async function install(options = {}) {
   const version = packageJson.version;
   validateVersion(version);
   const target = resolvePlatform(options.platform, options.arch);
-  const tag = `v${version}`;
-  const releasesUrl = options.releasesUrl || RELEASES_URL;
+    const tag = `v${version}`;
+    const releasesUrl = (options.releasesUrl || process.env.RO0T_RELEASES_URL || RELEASES_URL).replace(/\/+$/, "");
   let manifestBytes;
   try {
     manifestBytes = await fs.readFile(path.join(packageRoot, "release-manifest.json"));
@@ -204,9 +152,15 @@ if (require.main === module) {
       console.log(`ro0t ${version} installed for ${platform}.`);
     })
     .catch((error) => {
-      console.error(`ro0t-cli installation failed: ${error.message}`);
-      process.exitCode = 1;
-    });
+          console.error(`ro0t-cli installation failed: ${error.message}`);
+          if (error && (error.code === "EACCES" || error.code === "EPERM")) {
+            console.error(
+              "Hint: the global npm prefix may not be writable. Check `npm config get prefix` " +
+                "and fix its permissions, or install for the current user with `npm install --prefix ~/.ro0t-global`."
+            );
+          }
+          process.exitCode = 1;
+        });
 }
 
 module.exports = { extractArchive, getReleaseAsset, install, readResponse, validateVersion };

@@ -14,8 +14,60 @@ Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, affich
 
 ---
 
+## Installation npm (distribution globale)
+
+Le moteur reste en Rust. Le package npm ne fournit qu'un lanceur et un installeur qui téléchargent le binaire natif de la release, vérifié par SHA-256.
+
+> Le package `ro0t-cli` n'est pas encore publié et aucune release GitHub n'existe encore. Les commandes ci-dessous sont prêtes ; en l'état, l'installation échoue avec un message explicite (manifeste de release absent) plutôt que d'installer un binaire non vérifié. Après la première publication, elles fonctionnent telles quelles.
+
+### Windows — PowerShell, CMD ou Windows Terminal
+
+```powershell
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+ro0t --help
+ro0t discover
+where.exe ro0t
+```
+
+Désinstaller :
+
+```powershell
+npm uninstall -g ro0t-cli
+```
+
+Mettre à jour (l'installeur ne fait rien tout seul) :
+
+```powershell
+ro0t update
+npm update -g ro0t-cli
+```
+
+Ouvrez un nouveau terminal après l'installation si nécessaire. Si `where.exe ro0t` ne trouve rien, vérifiez `npm config get prefix` ; ne modifiez pas le PATH manuellement si l'installation globale fonctionne déjà.
+
+### Linux et macOS
+
+```sh
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+ro0t --help
+ro0t discover
+command -v ro0t
+```
+
+```sh
+npm uninstall -g ro0t-cli
+```
+
+Node.js 18+ et npm sont requis ; Rust, Cargo et Docker ne le sont pas. Le guide détaillé (Windows/Linux/macOS, erreurs, PATH, limites) est dans [docs/INSTALLATION.md](docs/INSTALLATION.md), et l'architecture de distribution dans [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+---
+
 ## Sommaire
 
+- [Installation npm](#installation-npm-distribution-globale)
 - [1. Pourquoi Ro0t_CLI ?](#1-pourquoi-root_cli-)
 - [2. La vision du projet](#2-la-vision-du-projet)
 - [3. À qui s'adresse Ro0t_CLI ?](#3-à-qui-sadresse-root_cli-)
@@ -871,26 +923,65 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 
 ## 16. Installation et développement
 
+### Installation npm (après publication)
+
 Le paquet npm et la release multi-plateforme sont préparés, mais ne sont pas
-encore publiés. Après publication, l'installation utilisateur sera :
+encore publiés et aucune release GitHub n'existe. Le paquet source ne
+contient pas de manifeste de release : le workflow de publication l'injecte
+à partir de la release GitHub juste avant `npm publish`. Sans manifeste,
+l'installeur refuse d'installer un binaire non vérifié.
+
+Une fois la première release et la publication npm effectuées, l'installation
+utilisateur est :
+
+```powershell
+npm install -g ro0t-cli
+ro0t --version
+ro0t doctor
+ro0t --help
+ro0t discover
+where.exe ro0t
+```
+
+Linux/macOS :
 
 ```sh
 npm install -g ro0t-cli
 ro0t --version
 ro0t doctor
+command -v ro0t
 ```
 
 Cette distribution nécessite Node.js 18 ou plus récent et npm; elle ne demande
-ni Rust, ni Cargo, ni Docker. L'installateur choisit le binaire correspondant,
-vérifie son SHA-256 avec le manifeste embarqué dans le package npm avant
-extraction et vérifie `ro0t --version`. Voir le
-[guide d'installation multiplateforme](docs/INSTALLATION.md) pour Windows,
-Linux et macOS, y compris les vérifications de PATH npm.
+ni Rust, ni Cargo, ni Docker. L'installeur choisit le binaire correspondant,
+vérifie son SHA-256 avec le manifeste épinglé avant extraction, n'accepte
+qu'une archive contenant un seul fichier régulier, exécute `ro0t --version`
+et installe le résultat de façon atomique. Le lanceur ne télécharge rien et
+transmet args/stdout/stderr/code de sortie/signaux au binaire Rust.
 
-La publication dépend encore d'une release construite et testée sur chaque
-cible, puis d'une validation manuelle de la release GitHub en brouillon et du
-workflow de publication npm. Ne pas considérer les plateformes comme
-supportées avant la réussite de ces builds/tests.
+Désinstallation :
+
+```powershell
+npm uninstall -g ro0t-cli
+```
+
+Mise à jour : `ro0t update` consulte le registre npm et affiche la commande
+recommandée sans installer ; `npm update -g ro0t-cli` met à jour le paquet et
+relance l'installeur.
+
+Sur Windows, si `ro0t` n'est pas reconnu dans un nouveau terminal, vérifiez
+le préfixe global avec `npm config get prefix` (souvent
+`%APPDATA%\npm`); ne modifiez pas le PATH manuellement si l'installation
+globale fonctionne déjà. Les erreurs courantes et le comportement de
+l'installeur sont détaillés dans [docs/INSTALLATION.md](docs/INSTALLATION.md);
+l'architecture, le modèle de vérification et le statut des plateformes dans
+[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+Ne pas considérer les plateformes comme supportées avant la réussite des
+builds/tests natifs et la publication de la release. Windows x64 a été
+vérifié localement (build, tests, installateur, installation globale
+PowerShell) ; les autres cibles sont configurées dans le workflow et restent
+à valider par GitHub Actions.
 
 ### Compiler depuis les sources
 
@@ -907,10 +998,22 @@ cargo build --release -p ro0t_cli --bin ro0t
 Sous Linux ou macOS, le binaire compilé se trouve à
 `target/release/ro0t`; utilisez `cargo build --release -p ro0t_cli --bin ro0t`.
 
+Sans publier, on peut tester l'installeur avec un binaire et un manifeste
+temporaires (tests automatisés) :
+
+```powershell
+cargo build --release -p ro0t_cli --bin ro0t
+$env:RO0T_TEST_BINARY = "$PWD\target\release\ro0t.exe"
+$env:RO0T_TEST_PLATFORM = "win32"
+$env:RO0T_TEST_ARCH = "x64"
+npm test --prefix npm/ro0t-cli
+```
+
 ### Documentation technique actuelle
 
 - [Démarrage rapide](docs/GETTING_STARTED.md)
 - [Installation npm](docs/INSTALLATION.md)
+- [Distribution npm et builds](docs/DISTRIBUTION.md)
 - [Préparer une release](docs/RELEASING.md)
 - [Référence CLI](docs/CLI_REFERENCE.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -936,7 +1039,7 @@ cargo check --workspace
 # Exécuter les vérifications Clippy
 cargo clippy --workspace --all-targets -- -D warnings
 
-# Exécuter les tests
+# Exécuter les tests Rust (y compris le help sans argument)
 cargo test --workspace
 
 # Compiler l'application
@@ -946,8 +1049,24 @@ cargo build --workspace --release
 cargo run -p ro0t_cli --bin ro0t -- doctor
 ```
 
+Tests npm, avec le binaire natif réel pour l'installeur et le lanceur :
+
+```powershell
+npm test --prefix npm/ro0t-cli
+$env:RO0T_TEST_BINARY = "$PWD\target\release\ro0t.exe"
+$env:RO0T_TEST_PLATFORM = "win32"
+$env:RO0T_TEST_ARCH = "x64"
+npm test --prefix npm/ro0t-cli
+```
+
+Sans `RO0T_TEST_BINARY`, les tests natifs d'installateur/lanceur sont
+ignorés ; les tests unitaires npm restent exécutés.
+
 Le workflow GitHub Actions `.github/workflows/ci.yml` exécute ces mêmes étapes
-sur Ubuntu, Windows et macOS pour les pull requests et les pushes sur `main`.
+sur Ubuntu, Windows et macOS pour les pull requests et les pushes sur `main`,
+plus les tests npm sur Ubuntu/Windows. `.github/workflows/release.yml`
+s'exécute sur un tag de version et build/teste les six cibles natives avant
+de créer une release brouillon.
 
 ---
 

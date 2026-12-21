@@ -29,23 +29,53 @@ une compilation seule ne suffit pas.
 | Support multiplateforme | PARTIAL | `crates/r4-platform`, adaptateurs système | Vérification runtime Windows uniquement | NOT TESTED | VERIFIED | NOT TESTED | Exécuter CI et tests sur les trois OS |
 | CI automatisée | IMPLEMENTED | `.github/workflows/ci.yml` | Matrice fmt/check/clippy/test/release build; exécution distante en attente | CONFIGURED, NOT RUN | CONFIGURED, NOT RUN | CONFIGURED, NOT RUN | Vérifier le premier run GitHub Actions; aucun test privilégié |
 | Performance et benchmarks | PARTIAL | `crates/r4-network` | Concurrence et volumes bornés; pas de benchmark | NOT TESTED | TESTED | NOT TESTED | Ajouter mesures reproductibles locales |
-| Distribution/installation | PARTIAL | `npm/ro0t-cli`, workflows de release, `docs/INSTALLATION.md` | Tests Node locaux; release native et installation npm non exécutées | CONFIGURED, NOT RUN | CONFIGURED, LOCAL ONLY | CONFIGURED, NOT RUN | Package npm et release non publiés; ne pas annoncer les plateformes avant CI native réussie |
+| Distribution/installation | PARTIAL | `npm/ro0t-cli`, workflows de release, `docs/INSTALLATION.md`, `docs/DISTRIBUTION.md` | Tests Node locaux; release native et installation npm non exécutées | CONFIGURED, NOT RUN | CONFIGURED, LOCAL ONLY | CONFIGURED, NOT RUN | Package npm et release non publiés; ne pas annoncer les plateformes avant CI native réussie |
+| Lanceur npm et installateur | IMPLEMENTED | `npm/ro0t-cli/bin/ro0t.js`, `scripts/*.js`, tests | 16 tests npm avec binaire Windows réel: install/sha/extraction/exécution, 404/manifeste, lanceur E2E/signaux | NOT RUN | VERIFIED (x64) | NOT RUN | Package/release non publiés; installer testé avec release locale et manifeste injecté |
+| Nom public `ro0t`, aide sans argument | IMPLEMENTED | `apps/ro0t`, `crates/r4-cli` | `ro0t` sans args affiche l'aide (exit 0), `Usage: ro0t`, test d'intégration | NOT TESTED | VERIFIED | NOT TESTED | Harmoniser le reste des messages/texte éventuel |
+| Listes de ports séparées par espaces (PowerShell) | IMPLEMENTED | `apps/ro0t/src/bootstrap.rs` | test unitaire + scan PowerShell non quoté `8000,22` | NOT TESTED | VERIFIED | NOT TESTED | Documenter les guillemets comme préférence |
 | Documentation | PARTIAL | `README.md`, `docs/` | Guides pour les fonctions présentes | NOT TESTED | VERIFIED | NOT TESTED | Guides des moteurs futurs à écrire à leur implémentation |
 
 ## Résultats de validation actuels
 
-Sur Windows:
+Sur Windows x64 :
 
 - `cargo fmt --all -- --check`: réussi;
-- `cargo check --workspace`: réussi après l'ajout de SQLite et des rapports;
-- `cargo test --workspace`: réussi, 31 tests au total;
 - `cargo clippy --workspace --all-targets -- -D warnings`: réussi;
-- `cargo build --workspace --release`: réussi;
-- Tests CLI end-to-end loopback: écoute locale détectée comme `Open`, historique,
-  consultation, comparaison, exports JSON/HTML et refus d'écrasement vérifiés.
+- `cargo test --workspace`: réussi, 36 tests (dont l'aide `ro0t` sans argument);
+- `cargo build --release -p ro0t_cli --bin ro0t`: réussi;
+- tests CLI end-to-end loopback: écoute locale détectée comme `Open`, historique,
+  consultation, exports JSON/HTML/TXT et refus d'écrasement vérifiés;
+- tests npm: 16 passants avec le binaire natif réel, dont installeur
+  (téléchargement, SHA-256, extraction unique, `--version`, cas 404/manifeste
+  invalide) et lanceur E2E (args, `--version`, `--help`, code de sortie,
+  binaire manquant);
+- installation globale avec un paquet source + manifeste injecté et release
+  locale servie sur HTTP, vérifiée dans un **nouveau processus PowerShell** :
+  `ro0t --version`, `--help`, `doctor`, `scan` avec port local ouvert,
+  `where.exe ro0t`; désinstallation vérifiée;
+- correction et vérification de la liste de ports non quotée par PowerShell
+  (`--ports 8000,22`) et de l'aide sans argument (`ro0t`);
+- le paquet npm et la release GitHub ne sont pas publiés; aucun `npm publish`
+  n'a été exécuté.
 
 Les limites de sécurité et les capacités exactes sont aussi décrites dans
 [SECURITY_MODEL.md](./SECURITY_MODEL.md) et [PLATFORM_SUPPORT.md](./PLATFORM_SUPPORT.md).
+
+## Checklist avant publication npm
+
+1. Committer/pousser les changements (avec autorisation explicite).
+2. Créer et pousser le tag `v0.1.0`; laisser le workflow de release produire
+   les six builds, les tests par cible, l'installeur/lanceur E2E et la release
+   brouillon.
+3. Inspecter les six archives et `release-manifest.json`, puis publier la
+   release GitHub manuellement.
+4. Configurer le trusted publisher npm (ou autoriser la première publication
+   manuelle protégée par 2FA) et l'environnement GitHub `npm-publish`.
+5. Lancer `Publish npm package` avec la version sans `v`; vérifier
+   `npm view ro0t-cli version`, une installation dans un environnement propre,
+   `ro0t --version`/`doctor`, puis la désinstallation.
+6. Mettre à jour la documentation avec le statut réel de chaque plateforme
+   après les runs GitHub.
 
 ## Continuation recommandée
 

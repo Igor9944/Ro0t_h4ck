@@ -124,7 +124,7 @@ jobs:
           RO0T_TEST_BINARY: target/${{ matrix.target }}/release/${{ matrix.binary }}
           RO0T_TEST_PLATFORM: ${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}
           RO0T_TEST_ARCH: ${{ (matrix.target == 'aarch64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && 'arm64' || 'x64' }}
-        run: node --test npm/ro0t-cli/test/installer.integration.test.js
+        run: node --test npm/ro0t-cli/test/installer.integration.test.js npm/ro0t-cli/test/launcher.e2e.test.js
 
       - name: Package Windows binary
         if: runner.os == 'Windows'
@@ -135,7 +135,8 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP "ro0t-release"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\$env:TARGET\release\ro0t.exe" (Join-Path $stage "ro0t.exe")
-          tar -czf "$($env:ARCHIVE).tar.gz" -C $stage ro0t.exe
+          $tar = Join-Path $env:SystemRoot "System32" "tar.exe"
+          & $tar -czf "$($env:ARCHIVE).tar.gz" -C $stage ro0t.exe
 
       - name: Package Unix binary
         if: runner.os != 'Windows'

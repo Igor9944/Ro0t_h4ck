@@ -2,7 +2,6 @@
 
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
-const { execFileSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -10,7 +9,8 @@ const path = require("node:path");
 const { after, test } = require("node:test");
 const { getBinaryPath, main } = require("../bin/ro0t");
 const { resolvePlatform } = require("../scripts/resolve-platform");
-const { extractArchive, getReleaseAsset } = require("../scripts/install");
+const { createArchive } = require("../scripts/archive");
+const { extractArchive, getReleaseAsset, install } = require("../scripts/install");
 const { verifySha256 } = require("../scripts/verify-binary");
 const { verifyRelease } = require("../scripts/verify-release");
 
@@ -109,11 +109,49 @@ test("extracts a single expected executable from a release archive", async () =>
   await fs.mkdir(source);
   await fs.writeFile(path.join(source, "ro0t"), "test executable");
   const archive = path.join(directory, "release.tar.gz");
-  execFileSync("tar", ["-czf", archive, "-C", source, "ro0t"]);
+  await createArchive(source, archive, "ro0t");
 
   const extracted = await extractArchive(archive, destination, "ro0t");
   assert.equal(await fs.readFile(extracted, "utf8"), "test executable");
   await assert.rejects(extractArchive(archive, destination, "other"), /must contain only/);
+});
+
+test("refuses to install without a pinned release manifest", async () => {
+  const directory = await temporaryDirectory();
+  const packageRoot = path.join(directory, "package");
+  await fs.mkdir(packageRoot);
+  await fs.writeFile(path.join(packageRoot, "package.json"), JSON.stringify({ version: "0.1.0" }));
+
+  await assert.rejects(
+    install({
+      packageRoot,
+      platform: "linux",
+      arch: "x64",
+      releasesUrl: "http://127.0.0.1:1/releases"
+    }),
+    /no pinned release manifest/
+  );
+});
+
+test("rejects unsupported platforms before downloading", async () => {
+  const directory = await temporaryDirectory();
+  const packageRoot = path.join(directory, "package");
+  await fs.mkdir(packageRoot);
+  await fs.writeFile(path.join(packageRoot, "package.json"), JSON.stringify({ version: "0.1.0" }));
+  await fs.writeFile(
+    path.join(packageRoot, "release-manifest.json"),
+    JSON.stringify({ schemaVersion: 1, version: "0.1.0", assets: [] })
+  );
+
+  await assert.rejects(
+    install({
+      packageRoot,
+      platform: "freebsd",
+      arch: "x64",
+      releasesUrl: "http://127.0.0.1:1/releases"
+    }),
+    /Unsupported platform or architecture/
+  );
 });
 
 test("launcher forwards help/version arguments and preserves the child exit code", async () => {

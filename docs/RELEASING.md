@@ -38,11 +38,19 @@ git push origin v0.1.0
 
 Après réussite des six cibles, le workflow crée une **GitHub Release en
 brouillon** contenant les archives `ro0t-v<version>-<plateforme>.tar.gz` et
-`release-manifest.json`. Inspecter les six builds et les sommes SHA-256, puis
-publier le brouillon depuis GitHub seulement après approbation. Le workflow npm
-télécharge ensuite ce manifeste et les archives, vérifie les six sommes puis
-embarque le manifeste dans le package npm publié afin que la référence SHA-256
-ne soit pas obtenue depuis la même URL que l'archive à installer.
+`release-manifest.json`. Chaque cible exécute aussi l'installeur et le lanceur
+avec son binaire natif (téléchargement local, SHA-256, extraction,
+`--version`, args/code de sortie). Inspecter les six builds et les sommes
+SHA-256, puis publier le brouillon depuis GitHub seulement après approbation.
+Le workflow npm télécharge ensuite ce manifeste et les archives, vérifie les
+six sommes puis embarque le manifeste dans le package npm publié afin que la
+référence SHA-256 ne soit pas obtenue depuis la même URL que l'archive à
+installer.
+
+Le paquet source ne contient pas de `release-manifest.json` : il est injecté
+au moment de la publication. Un `npm install` du paquet source avant release
+échoue donc volontairement avec un message explicite, sans télécharger de
+binaire non vérifié.
 
 ## Publication npm avec OIDC
 
