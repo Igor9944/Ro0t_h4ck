@@ -20,6 +20,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Configure Git SHA-256
+        run: git config --global extensions.objectFormat sha256
       - name: Check out source
         uses: actions/checkout@v3
         with:
@@ -48,6 +50,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
+      - name: Configure Git SHA-256
+        run: git config --global extensions.objectFormat sha256
       - name: Check out source
         uses: actions/checkout@v3
         with:

@@ -13,6 +13,8 @@ jobs:
     name: Verify source and package
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git SHA-256
+        run: git config --global extensions.objectFormat sha256
       - name: Check out source
         uses: actions/checkout@v3
         with:
@@ -100,6 +102,8 @@ jobs:
             binary: ro0t
     runs-on: ${{ matrix.runner }}
     steps:
+      - name: Configure Git SHA-256
+        run: git config --global extensions.objectFormat sha256
       - name: Check out source
         uses: actions/checkout@v3
         with:
@@ -168,6 +172,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Configure Git SHA-256
+        run: git config --global extensions.objectFormat sha256
       - name: Check out source
         uses: actions/checkout@v3
         with:
