@@ -172,6 +172,7 @@ test("launcher forwards help/version arguments and preserves the child exit code
   const directory = await temporaryDirectory();
   const binaryPath = path.join(directory, "ro0t");
   await fs.writeFile(binaryPath, "fixture");
+  await fs.chmod(binaryPath, 0o755);
   const helpResult = await main(["--help"], { binaryPath, spawnProcess: fakeSpawn });
   assert.deepEqual(observed.args, ["--help"]);
   assert.equal(observed.options.stdio, "inherit");
@@ -191,6 +192,7 @@ test("launcher reports a missing binary and forwards interruption signals", asyn
 
   const binaryPath = path.join(directory, "ro0t.exe");
   await fs.writeFile(binaryPath, "fixture");
+  await fs.chmod(binaryPath, 0o755);
   const signalSource = new EventEmitter();
   let child;
   const fakeSpawn = () => {
