@@ -134,7 +134,7 @@ jobs:
 
       - name: Install ARM64 cross-compiler (Linux only)
         if: runner.os == 'Linux' && matrix.target == 'aarch64-unknown-linux-gnu'
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - name: Run native-target tests
         if: ${{ matrix.run_native_tests }}
