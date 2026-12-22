@@ -8,7 +8,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 const SCHEMA_VERSION: i64 = 1;
-const MAX_HISTORY_LIMIT: usize = 1_000;
+/// Maximum number of scans returned by a single history query.
+pub const MAX_HISTORY_LIMIT: usize = 1_000;
 const MAX_SCAN_PORTS: usize = 1_024;
 const MAX_SCAN_CONCURRENCY: usize = 64;
 
@@ -161,25 +162,30 @@ impl Database {
             ],
         )?;
 
-        for result in &scan.ports {
-            transaction.execute(
+        {
+            let mut insert_port = transaction.prepare(
                 "INSERT INTO ports (scan_id, target, port, status, elapsed_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![
-                    scan.id.to_string(),
+            )?;
+            let scan_id = scan.id.to_string();
+            for result in &scan.ports {
+                insert_port.execute(rusqlite::params![
+                    &scan_id,
                     result.target.to_string(),
                     result.port,
                     port_status_name(result.status),
                     to_i64(result.elapsed_ms, "port elapsed time")?,
-                ],
-            )?;
+                ])?;
+            }
         }
 
-        for port in &scan.selected_ports {
-            transaction.execute(
-                "INSERT INTO selected_ports (scan_id, port) VALUES (?1, ?2)",
-                rusqlite::params![scan.id.to_string(), port],
-            )?;
+        {
+            let mut insert_selected = transaction
+                .prepare("INSERT INTO selected_ports (scan_id, port) VALUES (?1, ?2)")?;
+            let scan_id = scan.id.to_string();
+            for port in &scan.selected_ports {
+                insert_selected.execute(rusqlite::params![&scan_id, port])?;
+            }
         }
 
         transaction.commit()?;
@@ -239,7 +245,7 @@ impl Database {
     }
 
     fn load_ports(&self, scan_id: Uuid) -> Result<Vec<PortResult>, StorageError> {
-        let mut statement = self.connection.prepare(
+        let mut statement = self.connection.prepare_cached(
             "SELECT target, port, status, elapsed_ms
              FROM ports WHERE scan_id = ?1 ORDER BY port",
         )?;
@@ -265,7 +271,7 @@ impl Database {
     fn load_selected_ports(&self, scan_id: Uuid) -> Result<Vec<u16>, StorageError> {
         let mut statement = self
             .connection
-            .prepare("SELECT port FROM selected_ports WHERE scan_id = ?1 ORDER BY port")?;
+            .prepare_cached("SELECT port FROM selected_ports WHERE scan_id = ?1 ORDER BY port")?;
         statement
             .query_map([scan_id.to_string()], |row| parse_port(row, 0))?
             .collect::<Result<Vec<_>, _>>()

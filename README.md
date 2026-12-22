@@ -221,9 +221,13 @@ Le mode guidé ne doit pas masquer les limites techniques. Le mode avancé ne do
 
 Identifier les hôtes accessibles dans un périmètre donné.
 
-Dans la version actuelle, `discover` liste uniquement les interfaces locales,
-leurs adresses et leurs sous-réseaux. Il n'envoie pas de sondes aux hôtes du
-LAN. Le contrôle TCP actif est restreint à localhost.
+Dans la version actuelle, `discover` sans `--target` (ou `discover --kind hosts`
+sans `--target`) liste uniquement les interfaces locales, leurs adresses et
+leurs sous-réseaux, sans envoyer de sonde sur le LAN. Avec
+`discover --kind hosts --target <IP>`, une cible loopback est vérifiée par
+sondes TCP Connect bornées (`22, 80, 443`) et une cible hors loopback n'est
+pas sondée (`Uncertain`). `discover --kind udp --target <IP>` sonde des ports
+UDP sur loopback uniquement après confirmation (ou `--yes`).
 
 Fonctions prévues :
 
@@ -245,10 +249,12 @@ La découverte ne garantit pas que tous les appareils seront visibles. Les VLAN,
 
 Identifier les ports et leur état sur une cible autorisée.
 
-**Limite de la version actuelle :** le moteur TCP Connect ne sonde que
-`127.0.0.0/8` et `::1`. Il n'exécute pas de scans sur les hôtes ou sous-réseaux
-distants. Les profils Quick, Standard et Custom affichent leurs ports avant
-confirmation.
+**Limite de la version actuelle :** les moteurs TCP Connect et UDP ne sondent
+que `127.0.0.0/8` et `::1` (IPv4 et IPv6). Ils n'exécutent pas de scans sur
+les hôtes ou sous-réseaux distants. Les profils Quick, Standard et Custom
+affichent leurs ports avant confirmation ; le scan UDP (max 64 ports par lot)
+demande également une confirmation ou `--yes` et rapporte les états `Open`,
+`OpenOrFiltered`, `Closed` et `TimedOut`.
 
 Fonctions prévues :
 
@@ -276,6 +282,12 @@ Les états incertains doivent rester distincts des états confirmés. L'absence 
 
 Identifier les services accessibles sur les ports détectés.
 
+**État actuel :** une détection par bannière passive puis sonde minimale
+(loopback uniquement, bannières assainies contre les séquences de contrôle)
+est implémentée dans `r4-network` et utilisée par `ro0t assess`, avec des
+signatures de base pour SSH, HTTP (`Server:`), FTP, SMTP, POP3, IMAP et Redis.
+La couverture complète des protocoles ci-dessous reste un objectif.
+
 Exemples de protocoles à prendre en charge progressivement :
 
 - HTTP et HTTPS ;
@@ -298,6 +310,11 @@ Lorsque les éléments observés le permettent, le moteur pourra identifier le p
 
 Estimer le système d'exploitation à partir de caractéristiques réseau observables.
 
+**État actuel :** seule une heuristique locale basée sur la plateforme de
+compilation (`Windows`, `Linux`, `macOS`) est disponible pour le loopback
+(utilisée par `ro0t assess`). Aucune empreinte réseau active sur des hôtes
+distants n'est implémentée.
+
 Les résultats pourront inclure :
 
 - famille de système estimée ;
@@ -310,6 +327,12 @@ Une estimation ne doit pas être présentée comme une certitude.
 ### 5.5. Évaluation des vulnérabilités — Vulnerability Assessment
 
 Aider à identifier les services, versions et configurations qui méritent une vérification de sécurité.
+
+**État actuel :** `ro0t assess --target 127.0.0.1 --yes` effectue des
+contrôles défensifs heuristiques uniquement sur les ports observés ouverts
+(21, 22, 23, 80, 445, 3306, 5432, 6379) : aucun constat n'est fabriqué pour
+un port fermé. Aucune base CVE ni corrélation de versions n'est encore
+implémentée.
 
 Fonctions prévues :
 
@@ -362,8 +385,11 @@ Les profils sont au cœur de l'expérience utilisateur. Ils doivent proposer des
 Le nom d'un profil ne garantit pas une couverture identique sur toutes les plateformes. Le plan affichera les moteurs réellement disponibles avant le lancement.
 
 Dans la version actuelle, Quick, Standard et Custom sont disponibles pour des
-ports TCP de localhost uniquement. Les profils Discovery de LAN, Full TCP,
-UDP, Services et Complete Audit restent des objectifs.
+ports TCP de localhost uniquement ; le scan UDP loopback est disponible via
+`--kind udp --ports ...` (max 64 ports) et l'évaluation défensive heuristique
+loopback via `assess --target <loopback> --yes`. Les profils Discovery de LAN,
+Full TCP, `scan --kind services`, OS distant et Complete Audit restent des
+objectifs.
 
 ### Exemple de parcours guidé
 
@@ -382,11 +408,15 @@ UDP, Services et Complete Audit restent des objectifs.
 
 Ro0t_CLI est prévu pour fonctionner de deux manières complémentaires.
 
-### 7.1. Interface interactive — TUI prévue
+### 7.1. Interface interactive — TUI
 
-La TUI n'est pas encore implémentée. Lancer `ro0t` sans sous-commande
-affiche l'aide de Clap; la navigation au clavier et le tableau de bord restent
-sur la roadmap.
+Une interface terminal interactive par menu (`ro0t tui`) est implémentée dans
+`crates/r4-tui` sans dépendance externe. Elle donne accès aux capacités
+réellement disponibles : interfaces locales, scans TCP et UDP loopback,
+évaluation défensive (`assess`), historique, consultation/analyse, export de
+rapports, paramètres locaux (`settings`), diagnostic (`doctor`) et statut IA.
+Elle exige un terminal interactif et retourne une erreur explicite dans un
+contexte non interactif.
 
 Exemple de menu cible :
 
@@ -435,22 +465,30 @@ ro0t doctor
 # Lister les interfaces et sous-réseaux locaux (sans envoyer de sonde)
 ro0t discover
 
+# Vérifier une cible loopback (TCP 22/80/443) ou lister les interfaces sans --target
+ro0t discover --kind hosts --target 127.0.0.1
+
 # Vérifier quelques ports TCP sur localhost après confirmation
 ro0t scan --target 127.0.0.1 --kind ports --profile quick
 
 # Même vérification avec ports choisis
 ro0t scan --target 127.0.0.1 --kind ports --ports 22,80,8000-8010
 
-# Sonde locale explicite en mode non interactif
-ro0t discover --target 127.0.0.1 --ports 22,80,443 --yes
+# Sonder des ports UDP sur localhost (confirmation requise ou --yes, max 64 ports)
+ro0t scan --target 127.0.0.1 --kind udp --ports 53,123 --yes
+ro0t discover --kind udp --target 127.0.0.1 --ports 53,123 --yes
+
+# Évaluation défensive heuristique sur localhost uniquement (--yes requis)
+ro0t assess --target 127.0.0.1 --yes
 
 # Aide des commandes et profils
 ro0t scan --help
 
-# Consulter l'historique
+# Consulter l'historique et analyser un scan enregistré
 ro0t history
 ro0t history --last 10
 ro0t history --compare SCAN_UUID_1 SCAN_UUID_2
+ro0t analyze --scan SCAN_UUID
 
 # Lire les résultats d'un scan (remplacer par le Scan ID affiché)
 ro0t results --scan SCAN_UUID
@@ -458,15 +496,25 @@ ro0t results --scan SCAN_UUID
 # Exporter sans écraser un fichier existant
 ro0t reports --scan SCAN_UUID --format html --output rapport.html
 
-# Les fonctions pas encore développées retournent une erreur explicite
-ro0t scan --target 127.0.0.1 --kind services
+# Vérifier le statut, la configuration, un briefing ou l'explication d'un port/scan
+ro0t ai --action status
+ro0t ai --action config
+ro0t ai --action explain --target 22
+# ro0t ai --action briefing --target SCAN_UUID --yes (nécessite NVIDIA_API_KEY + ai_enabled=true)
 
-# Accéder aux paramètres
+# Gérer la configuration TOML locale (sans secrets)
 ro0t settings
+ro0t config
+ro0t config --key default_timeout_ms --value 1200
+
+# Ouvrir l'interface interactive dans le terminal
+ro0t tui
+
+# Vérifier si une nouvelle version npm est publiée
 ro0t update
 ```
 
-**Limite de sécurité actuelle :** les sondes actives sont acceptées uniquement sur `127.0.0.0/8` et `::1`. Les scans d'autres machines ou de sous-réseaux ne sont pas disponibles. `discover` sans cible ne transmet aucun paquet : il liste les interfaces et sous-réseaux configurés localement. L'historique SQLite, la consultation des résultats et les exports JSON, HTML et TXT sont disponibles pour les observations TCP loopback. Les fonctions de services, OS, vulnérabilités et TUI restent indisponibles.
+**Limite de sécurité actuelle :** les sondes actives sont acceptées uniquement sur `127.0.0.0/8` et `::1`. Les scans d'autres machines ou de sous-réseaux ne sont pas disponibles. `discover` sans cible ne transmet aucun paquet : il liste les interfaces et sous-réseaux configurés localement. Tous les modes `scan --kind ports|udp|services|os|vulnerabilities|complete|hosts` fonctionnent en loopback (avec confirmation ou `--yes`) ; `assess` exige `--yes`. Les paramètres non secrets (`config.toml`), la TUI par menu, l'explication locale de ports (`ai --action explain --target <PORT>`) et le client NVIDIA optionnel (`NVIDIA_API_KEY` en variable d'environnement, jamais stockée en clair, confirmation requise avant envoi) sont disponibles. La découverte active LAN, les paquets bruts (SYN/ACK/FIN/NULL/Xmas), la capture de paquets et la base CVE restent non implémentés.
 
 ### 7.3. Paramètres d'une analyse
 
@@ -514,7 +562,7 @@ Parcours :
 
 **Objectif futur :** connaître les ports accessibles sur un serveur de laboratoire distant.
 
-**Disponible aujourd'hui :** analyser des ports TCP sur `127.0.0.1` ou `::1` uniquement.
+**Disponible aujourd'hui :** analyser des ports TCP et UDP sur `127.0.0.1` ou `::1` uniquement.
 
 Parcours :
 
@@ -559,23 +607,21 @@ Le briefing est une aide à l'interprétation. Les résultats techniques origina
 ### CLI — simplicité et automatisation
 
 La CLI permet d'exécuter le diagnostic, d'afficher l'inventaire local, de
-sonder les ports TCP de localhost, de conserver les observations dans SQLite,
-de relire l'historique et d'exporter des rapports JSON, HTML ou TXT. Les moteurs
-de service, OS, vulnérabilité et la TUI ne sont pas encore disponibles.
+lancer tous les modes loopback (`ports`, `udp`, `services`, `os`,
+`vulnerabilities`, `complete`, `hosts`, `assess`), de gérer la configuration
+TOML locale (`settings`, `config`), d'ouvrir le menu interactif (`tui`), de
+conserver et analyser les observations TCP dans SQLite (`history`, `results`,
+`analyze`), d'exporter des rapports JSON, HTML ou TXT et d'utiliser l'aide IA
+(`ai --action status|config|explain|briefing`). Les paquets bruts, la
+découverte active LAN et la corrélation CVE restent non implémentés.
 
-### TUI — prévue, pas encore implémentée
+### TUI — interface interactive par menu
 
-La future TUI doit proposer :
-
-- un tableau de bord ;
-- une navigation au clavier ;
-- des formulaires de sélection ;
-- des menus de profils ;
-- des tableaux de résultats ;
-- un suivi des opérations ;
-- un historique ;
-- les paramètres de l'application ;
-- la configuration NVIDIA AI.
+`ro0t tui` fournit un menu interactif sans dépendance externe couvrant les
+fonctions réellement implémentées (interfaces, TCP/UDP loopback, `assess`,
+historique, consultation/analyse, export de rapports, `settings`, `doctor`,
+statut IA). Un tableau de bord plein écran animé (Ratatui) reste envisageable
+en évolution future.
 
 ### Animations et progression
 
@@ -624,8 +670,9 @@ Selon les fonctions utilisées :
 
 ### Historique
 
-Les commandes `history`, `results` et `reports` permettent de retrouver les
-scans, d'examiner les observations persistées et d'exporter un rapport.
+Les commandes `history`, `analyze`, `results` et `reports` permettent de
+retrouver les scans, d'afficher la répartition des statuts et des ports
+ouverts, d'examiner les observations persistées et d'exporter un rapport.
 `history --compare` compare les observations de deux scans du même hôte
 loopback; un port non testé est affiché comme « Non observé » ou
 « Non sélectionné », sans le classer comme fermé. Les événements détaillés et
@@ -706,12 +753,12 @@ ro0t_cli/
 ├── apps/ro0t/              # CLI, commandes et rendu
 ├── crates/
 │   ├── r4-cli/             # Arguments Clap typés
-│   ├── r4-common/          # Utilitaires partagés
+│   ├── r4-common/          # Configuration TOML locale (sans secrets)
 │   ├── r4-domain/          # Modèles métier
 │   ├── r4-core/            # Validation et cycle de vie
 │   ├── r4-platform/        # OS, capacités et interfaces locales
-│   ├── r4-network/         # TCP Connect loopback-only
-│   ├── r4-tui/             # Réservé; TUI non implémentée
+│   ├── r4-network/         # Moteurs loopback-only (TCP, UDP, bannières, OS local, évaluation)
+│   ├── r4-tui/             # Menu interactif terminal (sans dépendance externe)
 │   ├── r4-storage/         # SQLite et migration versionnée
 │   └── r4-report/          # Exports JSON, HTML et TXT
 └── docs/                   # Guides et état réel de l'implémentation
@@ -812,23 +859,24 @@ Cette section devra être mise à jour à chaque version publiée.
 
 | Domaine | Objectif | État |
 |---|---|---|
-| Architecture Rust | Cargo Workspace et contrats entre modules | Partiel — workspace compilé |
-| CLI | Diagnostic, inventaire et TCP loopback | Partiel — vérifié sous Windows |
-| TUI | Dashboard et navigation | Non commencé |
-| Animations | Progression réelle et spinners | À implémenter / vérifier |
+| Architecture Rust | Cargo Workspace et contrats entre modules | Implémenté — 9 crates actives |
+| CLI | Diagnostic, inventaire, scans/audit loopback, config, TUI, IA | Implémenté — vérifié sous Windows |
+| TUI | Menu interactif terminal (`ro0t tui`) | Implémenté — vérifié sous Windows |
+| Configuration TOML | `settings` et `config` sans secrets | Implémenté — tests round-trip et sauvegarde atomique |
+| Animations | Progression réelle et spinners | Partiel (événements temps réel TCP) |
 | Interfaces et sous-réseaux | Inventaire local, sans sondes LAN | Implémenté — vérifié sous Windows |
-| Network Discovery active | Hôtes du LAN | Non implémenté; probes non-loopback refusées |
+| Network Discovery active | Hôtes du LAN | Loopback uniquement (`--kind hosts --target <loopback>`) ; non-loopback non sondé |
 | TCP Connect | Ports TCP de localhost | Implémenté — tests locaux vérifiés sous Windows |
-| UDP Scanner | Analyse UDP | Non implémenté |
-| Service Detection | Identification des services | Non implémenté |
-| OS Fingerprinting | Empreintes système | Non implémenté |
-| Vulnerability Assessment | Évaluation non destructive | Non implémenté |
+| UDP Scanner | Analyse UDP | Implémenté (loopback uniquement, IPv4/IPv6, max 64 ports) — vérifié sous Windows |
+| Service Detection | Identification des services | Partiel (loopback, bannières assainies, signatures SSH/HTTP/FTP/SMTP/POP3/IMAP/Redis) |
+| OS Fingerprinting | Empreintes système | Partiel (heuristique locale de compilation uniquement) |
+| Vulnerability Assessment | Évaluation non destructive | Partiel (heuristiques sur ports ouverts via `assess`/`--kind vulnerabilities` ; aucune base CVE) |
 | SQLite | Historique et persistance des scans TCP loopback | Partiel — tests SQLite et intégration Windows |
 | Reports | Exports JSON, HTML, TXT d'observations TCP loopback | Partiel — tests de rendu et de création sans écrasement |
-| NVIDIA AI | Briefings post-scan | Non implémenté |
-| Linux | Compatibilité testée | Non testé |
-| Windows | Compatibilité testée | CLI, interfaces et TCP loopback vérifiés |
-| macOS | Compatibilité testée | Non testé |
+| NVIDIA AI | Briefings post-scan et explications | Client implémenté (`NVIDIA_API_KEY` + consentement ; appel réseau live non testé sans clé) |
+| Linux | Compatibilité testée | Non testé (CI configurée) |
+| Windows | Compatibilité testée | Vérifié (Rust + npm + installation globale locale épinglée) |
+| macOS | Compatibilité testée | Non testé (CI configurée) |
 
 Le détail par fonctionnalité, les fichiers concernés, les tests et l'état
 plateforme par plateforme sont suivis dans
@@ -857,29 +905,25 @@ passent à **VERIFIED** qu'après une vérification concrète.
 ### Phase 2 — Scan de ports
 
 - [x] TCP Connect loopback-only.
+- [x] Scan UDP loopback-only (IPv4/IPv6, max 64 ports, confirmation requise).
 - [x] Classification des états observés.
 - [x] Profils Quick, Standard et Custom pour localhost.
-- Méthodes reposant sur les paquets bruts selon les capacités de la plateforme.
-- UDP.
+- [ ] Méthodes reposant sur les paquets bruts selon les capacités de la plateforme.
 
 ### Phase 3 — Détection des services
 
-- Reconnaissance des protocoles.
-- Signatures indépendantes.
-- Identification des versions lorsque possible.
+- [x] Lecture de bannières assainies et signatures de base en loopback (SSH, HTTP, FTP, SMTP, POP3, IMAP, Redis).
+- [ ] Reconnaissance étendue des protocoles et des versions.
 
 ### Phase 4 — Empreintes des systèmes
 
-- Collecte des caractéristiques réseau.
-- Base d'empreintes.
-- Niveaux de confiance.
+- [x] Heuristique locale de plateforme (loopback uniquement).
+- [ ] Collecte de caractéristiques réseau distantes et base d'empreintes.
 
 ### Phase 5 — Évaluation des vulnérabilités
 
-- Règles de détection.
-- Corrélation CVE.
-- Contrôles non destructifs.
-- Preuves et recommandations.
+- [x] Contrôles défensifs heuristiques sur ports observés ouverts (loopback uniquement).
+- [ ] Corrélation CVE et base de règles étendue.
 
 ### Phase 6 — Fonctions avancées
 

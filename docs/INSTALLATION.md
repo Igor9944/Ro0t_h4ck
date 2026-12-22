@@ -167,15 +167,16 @@ installation (`npm install -g --allow-scripts=ro0t-cli ro0t-cli` selon la
 version d'npm) ou configurez la politique selon votre organisation, puis
 réessayez. L'installeur reste la seule étape qui télécharge du code natif.
 
-## Limites et commandes non implémentées
+## Limites et fonctionnalités non implémentées
 
-- Sondes TCP actives : loopback uniquement (`127.0.0.0/8`, `::1`).
-- Découverte active LAN, UDP, détection de services, empreinte OS,
-  évaluation de vulnérabilités, TUI et NVIDIA : non implémentés ; `ro0t
-  settings`, `ro0t tui` et les types `--kind` correspondants retournent une
-  erreur explicite (code de sortie non nul).
-- `ro0t update` ne nécessite que `curl` dans le PATH pour consulter le
-  registre ; Windows 10+ l'inclut.
+- Sondes actives (TCP, UDP, bannières, vérification d'hôte, heuristiques) :
+  loopback uniquement (`127.0.0.0/8`, `::1`). Toute autre cible est refusée
+  (ou signalée `Uncertain` sans sonde pour `--kind hosts`).
+- Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
+  paquets et base CVE : non implémentés.
+- `ro0t update` et le client IA optionnel (`ai --action briefing|explain` sur
+  UUID) requièrent `curl` dans le PATH ; Windows 10+ l'inclut. L'explication
+  de port (`ro0t ai --action explain --target 22`) fonctionne hors ligne.
 - Aucune donnée utilisateur n'est collectée par le package npm ; l'installeur
   ne télécharge que l'asset vérifié de la release.
 

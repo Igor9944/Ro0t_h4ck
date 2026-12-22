@@ -31,7 +31,7 @@ pub enum Commands {
         /// Mode de découverte : interfaces, hôtes ou udp
         #[arg(long, value_enum, default_value_t = DiscoverKind::Interfaces)]
         kind: DiscoverKind,
-        /// Cible IP/CIDR (loopback uniquement pour les sondes actives)
+        /// Adresse IP cible (loopback uniquement pour les sondes actives)
         #[arg(long)]
         target: Option<IpAddr>,
         /// Ports à vérifier sur la cible loopback
@@ -41,7 +41,7 @@ pub enum Commands {
         #[arg(long)]
         yes: bool,
     },
-    /// Tester des ports TCP sur localhost
+    /// Analyser des ports ou lancer un moteur loopback sur localhost
     Scan {
         /// Adresse loopback (127.0.0.0/8 ou ::1); les autres cibles sont refusées
         #[arg(long)]
@@ -49,18 +49,18 @@ pub enum Commands {
         /// Type d'analyse
         #[arg(long, value_enum, default_value_t = ScanKind::Ports)]
         kind: ScanKind,
-        /// Profil Quick ou Standard; Custom utilise --ports
-        #[arg(long, value_enum, default_value_t = ProfileArg::Quick)]
-        profile: ProfileArg,
+        /// Profil Quick ou Standard; Custom utilise --ports (défaut issu de la config)
+        #[arg(long, value_enum)]
+        profile: Option<ProfileArg>,
         /// Liste ou plages de ports (ex. 22,80,8000-8010)
         #[arg(long)]
         ports: Option<String>,
-        /// Délai par port en millisecondes
-        #[arg(long, default_value_t = 800)]
-        timeout_ms: u64,
-        /// Nombre maximal de connexions simultanées (maximum 64)
-        #[arg(long, default_value_t = 16)]
-        concurrency: usize,
+        /// Délai par port en millisecondes (1 à 30000; défaut issu de la config)
+        #[arg(long)]
+        timeout_ms: Option<u64>,
+        /// Nombre maximal de connexions simultanées (1 à 64; défaut issu de la config)
+        #[arg(long)]
+        concurrency: Option<usize>,
         /// Confirmer explicitement le plan affiché
         #[arg(long)]
         yes: bool,
@@ -71,9 +71,9 @@ pub enum Commands {
         #[arg(long)]
         scan: Uuid,
     },
-    /// Évaluer la posture défensive d'une cible (non implémenté)
+    /// Évaluer la posture défensive d'une cible loopback
     Assess {
-        /// Cible IP/CIDR à évaluer
+        /// Adresse IP loopback à évaluer (127.0.0.0/8 ou ::1)
         #[arg(long)]
         target: IpAddr,
         /// Confirmer explicitement le plan affiché
@@ -107,7 +107,7 @@ pub enum Commands {
         #[arg(long)]
         output: PathBuf,
     },
-    /// Gérer la configuration persistante (non implémentée)
+    /// Gérer la configuration persistante TOML (sans secrets)
     Config {
         /// Clé de configuration à lire ou définir
         #[arg(long)]
@@ -121,13 +121,16 @@ pub enum Commands {
         /// Action IA : briefing, explain, status ou config
         #[arg(long, value_enum)]
         action: AiAction,
-        /// Cible ou identifiant pour l'action
+        /// Scan ID (UUID) ou numéro de port pour l'action
         #[arg(long)]
         target: Option<String>,
+        /// Confirmer explicitement l'envoi des données vers l'API NVIDIA
+        #[arg(long)]
+        yes: bool,
     },
-    /// Afficher les paramètres (configuration non implémentée)
+    /// Afficher les paramètres locaux (config.toml)
     Settings,
-    /// Ouvrir l'interface terminal (TUI non implémentée)
+    /// Ouvrir l'interface interactive dans le terminal
     Tui,
     /// Vérifier la dernière version npm disponible
     Update,
@@ -151,17 +154,17 @@ pub enum AiAction {
 pub enum ScanKind {
     /// TCP Connect (localhost only).
     Ports,
-    /// Service probing (not implemented).
+    /// Service banner detection (localhost only).
     Services,
-    /// OS fingerprinting (not implemented).
+    /// Local platform OS heuristic (localhost only).
     Os,
-    /// Vulnerability assessment (not implemented).
+    /// Defensive heuristic assessment on observed open ports (localhost only).
     Vulnerabilities,
-    /// Complete audit (not implemented).
+    /// Consolidated loopback audit (interfaces, TCP, banners, local OS, heuristics).
     Complete,
-    /// UDP port probe (not implemented).
+    /// UDP port probe (localhost only).
     Udp,
-    /// Host discovery on a subnet (not implemented).
+    /// Host availability check (loopback probed; non-loopback reported Uncertain).
     Hosts,
 }
 
@@ -170,9 +173,9 @@ pub enum ScanKind {
 pub enum DiscoverKind {
     /// List local interfaces without probing.
     Interfaces,
-    /// Active host discovery on a subnet (not implemented).
+    /// Local interface enumeration, or loopback-only availability check with `--target`.
     Hosts,
-    /// UDP port probe on loopback (not implemented).
+    /// UDP port probe on loopback.
     Udp,
 }
 

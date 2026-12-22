@@ -99,8 +99,8 @@ async function install(options = {}) {
   const version = packageJson.version;
   validateVersion(version);
   const target = resolvePlatform(options.platform, options.arch);
-    const tag = `v${version}`;
-    const releasesUrl = (options.releasesUrl || process.env.RO0T_RELEASES_URL || RELEASES_URL).replace(/\/+$/, "");
+  const tag = `v${version}`;
+  const releasesUrl = (options.releasesUrl || process.env.RO0T_RELEASES_URL || RELEASES_URL).replace(/\/+$/, "");
   let manifestBytes;
   try {
     manifestBytes = await fs.readFile(path.join(packageRoot, "release-manifest.json"));
@@ -133,12 +133,19 @@ async function install(options = {}) {
     await fs.mkdir(vendorDirectory, { recursive: true });
     const binaryPath = path.join(vendorDirectory, target.binary);
     const stagedBinary = path.join(vendorDirectory, `.${target.binary}.${process.pid}.tmp`);
-    await fs.copyFile(extractedBinary, stagedBinary);
-    if (process.platform !== "win32") {
-      await fs.chmod(stagedBinary, 0o755);
+    try {
+      await fs.copyFile(extractedBinary, stagedBinary);
+      if (process.platform !== "win32") {
+        await fs.chmod(stagedBinary, 0o755);
+      }
+      if (process.platform === "win32") {
+        await fs.rm(binaryPath, { force: true });
+      }
+      await fs.rename(stagedBinary, binaryPath);
+    } catch (error) {
+      await fs.rm(stagedBinary, { force: true }).catch(() => {});
+      throw error;
     }
-    await fs.rm(binaryPath, { force: true });
-    await fs.rename(stagedBinary, binaryPath);
     await verifyBinary(binaryPath, version);
     return { binaryPath, platform: target.id, version };
   } finally {
@@ -152,15 +159,15 @@ if (require.main === module) {
       console.log(`ro0t ${version} installed for ${platform}.`);
     })
     .catch((error) => {
-          console.error(`ro0t-cli installation failed: ${error.message}`);
-          if (error && (error.code === "EACCES" || error.code === "EPERM")) {
-            console.error(
-              "Hint: the global npm prefix may not be writable. Check `npm config get prefix` " +
-                "and fix its permissions, or install for the current user with `npm install --prefix ~/.ro0t-global`."
-            );
-          }
-          process.exitCode = 1;
-        });
+      console.error(`ro0t-cli installation failed: ${error.message}`);
+      if (error && (error.code === "EACCES" || error.code === "EPERM")) {
+        console.error(
+          "Hint: the global npm prefix may not be writable. Check `npm config get prefix` " +
+            "and fix its permissions, or install for the current user with `npm install --prefix ~/.ro0t-global`."
+        );
+      }
+      process.exitCode = 1;
+    });
 }
 
 module.exports = { extractArchive, getReleaseAsset, install, readResponse, validateVersion };

@@ -1,22 +1,27 @@
 use anyhow::{Context, bail};
 use clap::{CommandFactory, Parser};
 use r4_cli::{AiAction, Cli, Commands, DiscoverKind, ProfileArg, ReportFormatArg, ScanKind};
+use r4_common::{AppConfig, CONFIG_KEYS};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
-use r4_domain::{ScanEvent, ScanEventKind, ScanPlan, ScanProfile, parse_ports};
+use r4_domain::{
+    HostAvailability, PortStatus, ScanEvent, ScanEventKind, ScanPlan, ScanProfile,
+    ServiceDetection, parse_ports,
+};
 use r4_network::{
-    assess_vulnerabilities, detect_service, discover_hosts, fingerprint_os, scan_udp_ports,
-    validate_udp_plan,
+    ASSESSMENT_PORTS, TcpScanReport, assess_vulnerabilities_for_ports, detect_service,
+    discover_hosts, fingerprint_os, scan_tcp_connect, scan_udp_ports, validate_udp_plan,
 };
 use r4_platform::{
     CapabilityReport, CapabilityStatus, NetworkBackend, RuntimePlatform, list_interfaces,
 };
 use r4_report::{ReportFormat, write_new};
-use r4_storage::{Database, ScanRecord};
+use r4_storage::{Database, MAX_HISTORY_LIMIT, ScanRecord};
+use r4_tui::{MenuAction, prompt_menu};
 use std::{
     io::{self, IsTerminal, Write},
     net::IpAddr,
     path::PathBuf,
-    process::Command,
+    process::{Command, Stdio},
 };
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
@@ -42,24 +47,14 @@ pub async fn run() -> anyhow::Result<()> {
             kind,
             target,
             ports,
-            yes: _,
+            yes,
         } => match kind {
             DiscoverKind::Interfaces => print_interfaces(),
-            DiscoverKind::Hosts => {
-                if let Some(target) = target {
-                    let hosts = discover_hosts(Some(vec![target]), 800).await?;
-                    for host in hosts {
-                        println!("{:?} — disponibilité : {:?}", host.ip, host.availability);
-                    }
-                    Ok(())
-                } else {
-                    bail!("discover --kind hosts nécessite --target")
-                }
-            }
+            DiscoverKind::Hosts => run_hosts_discovery(target, 800).await,
             DiscoverKind::Udp => {
                 if let Some(target) = target {
                     let ports = parse_port_list(&ports)?;
-                    run_udp_scan(target, ports, 800, 16).await
+                    run_udp_scan(target, ports, 800, 16, yes).await
                 } else {
                     bail!("discover --kind udp nécessite --target");
                 }
@@ -73,19 +68,42 @@ pub async fn run() -> anyhow::Result<()> {
             timeout_ms,
             concurrency,
             yes,
-        } => match kind {
-            ScanKind::Ports => {
-                let (ports, profile) = select_ports(profile, ports.as_deref())?;
-                run_tcp_scan(target, ports, profile, timeout_ms, concurrency, yes).await
+        } => {
+            let config = load_config()?;
+            let (profile, timeout_ms, concurrency) =
+                resolve_scan_defaults(profile, timeout_ms, concurrency, &config);
+            match kind {
+                ScanKind::Ports => {
+                    let (ports, profile) = select_ports(profile, ports.as_deref())?;
+                    run_tcp_scan(target, ports, profile, timeout_ms, concurrency, yes)
+                        .await
+                        .map(|_| ())
+                }
+                ScanKind::Udp => {
+                    let ports = parse_port_list(
+                        &ports.ok_or_else(|| anyhow::anyhow!("--ports requis pour --kind udp"))?,
+                    )?;
+                    run_udp_scan(target, ports, timeout_ms, concurrency, yes).await
+                }
+                ScanKind::Services => {
+                    let (ports, _) = select_ports(profile, ports.as_deref())?;
+                    run_services_scan(target, ports, timeout_ms, concurrency, yes).await
+                }
+                ScanKind::Os => run_os_scan(target, yes),
+                ScanKind::Vulnerabilities => {
+                    let ports = match ports.as_deref() {
+                        Some(raw) => parse_port_list(raw)?,
+                        None => ASSESSMENT_PORTS.to_vec(),
+                    };
+                    run_vulnerabilities_scan(target, ports, timeout_ms, concurrency, yes).await
+                }
+                ScanKind::Complete => {
+                    let (ports, profile) = select_ports(profile, ports.as_deref())?;
+                    run_complete_scan(target, ports, profile, timeout_ms, concurrency, yes).await
+                }
+                ScanKind::Hosts => run_hosts_discovery(Some(target), timeout_ms).await,
             }
-            ScanKind::Udp => {
-                let ports = parse_port_list(
-                    &ports.ok_or_else(|| anyhow::anyhow!("--ports requis pour --kind udp"))?,
-                )?;
-                run_udp_scan(target, ports, timeout_ms, concurrency).await
-            }
-            _ => bail!("ce type de scan n'est pas implémenté; utilisez --kind ports ou --kind udp"),
-        },
+        }
         Commands::Analyze { scan } => analyze_scan(scan),
         Commands::Assess { target, yes } => {
             if !yes {
@@ -105,41 +123,14 @@ pub async fn run() -> anyhow::Result<()> {
             output,
         } => export_report(scan, format, output),
         Commands::Update => check_for_updates(),
-        Commands::Settings => {
-            bail!("settings n'est pas disponible: la configuration TOML n'est pas implémentée")
-        }
-        Commands::Tui => bail!("TUI n'est pas encore implémentée"),
-        Commands::Config { key, value } => {
-            if let Some(key) = key {
-                if let Some(value) = value {
-                    bail!("définir une clé de configuration n'est pas implémenté: {key}={value}");
-                }
-                bail!("lecture d'une clé de configuration non implémentée: {key}");
-            }
-            bail!("aucune clé de configuration spécifiée; utilisez --key")
-        }
-        Commands::Ai { action, target } => match action {
-            AiAction::Briefing => {
-                if let Some(target) = target {
-                    bail!("briefing IA non implémenté pour la cible: {target}");
-                }
-                bail!("briefing IA non implémenté")
-            }
-            AiAction::Explain => {
-                if let Some(target) = target {
-                    bail!("explication IA non implémentée pour: {target}");
-                }
-                bail!("explication IA non implémentée")
-            }
-            AiAction::Status => {
-                println!("Intégration IA NVIDIA : non configurée.");
-                println!("Aucune clé API ni endpoint n'est définie.");
-                Ok(())
-            }
-            AiAction::Config => {
-                bail!("configuration IA non implémentée");
-            }
-        },
+        Commands::Settings => show_settings(),
+        Commands::Tui => run_tui().await,
+        Commands::Config { key, value } => manage_config(key, value),
+        Commands::Ai {
+            action,
+            target,
+            yes,
+        } => run_ai(action, target, yes),
     }
 }
 
@@ -186,15 +177,36 @@ fn check_for_updates() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn parse_semver_core(version: &str) -> Option<(u64, u64, u64)> {
+    let core = version.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
 fn update_message(current: &str, latest: &str) -> String {
-    if latest == current {
-        format!("ro0t {current} est à jour.")
-    } else {
-        format!(
+    match (parse_semver_core(current), parse_semver_core(latest)) {
+        (Some(cur), Some(lat)) if cur > lat => {
+            format!(
+                "ro0t {current} est plus récent que la dernière version npm publiée ({latest})."
+            )
+        }
+        (Some(cur), Some(lat)) if cur == lat && current == latest => {
+            format!("ro0t {current} est à jour.")
+        }
+        _ if latest == current => {
+            format!("ro0t {current} est à jour.")
+        }
+        _ => format!(
             "Version npm disponible : {latest} (version actuelle : {current}).\n\
              Mettez à jour avec : npm update -g ro0t-cli\n\
              Aucune mise à jour n'a été installée automatiquement."
-        )
+        ),
     }
 }
 
@@ -227,28 +239,64 @@ fn doctor() -> anyhow::Result<()> {
         CapabilityStatus::NotImplemented,
         Some("active probes are restricted to loopback".to_owned()),
     );
-    print_line("UDP scan engine", CapabilityStatus::NotImplemented, None);
-    print_line("Service detection", CapabilityStatus::NotImplemented, None);
-    print_line("OS fingerprinting", CapabilityStatus::NotImplemented, None);
     print_line(
-        "Vulnerability assessment",
-        CapabilityStatus::NotImplemented,
-        None,
+        "UDP scan engine (loopback only)",
+        CapabilityStatus::Implemented,
+        Some("implemented; non-loopback targets are rejected".to_owned()),
+    );
+    print_line(
+        "Service detection (loopback only)",
+        CapabilityStatus::Implemented,
+        Some("passive/minimal banner grabbing with basic signatures".to_owned()),
+    );
+    print_line(
+        "OS fingerprinting (local host)",
+        CapabilityStatus::Implemented,
+        Some("local compile-time platform heuristic only".to_owned()),
+    );
+    print_line(
+        "Defensive assessment (loopback only)",
+        CapabilityStatus::Implemented,
+        Some("port-exposure heuristics only; no CVE database".to_owned()),
     );
     println!();
-    println!("STORAGE");
+    println!("STORAGE & CONFIG");
     print_line(
         "SQLite",
         CapabilityStatus::Implemented,
         Some("versioned local schema; initialized on first scan/history/report command".to_owned()),
     );
+    print_line(
+        "TOML configuration",
+        CapabilityStatus::Implemented,
+        Some("local non-secret settings (config.toml); API keys stay in env vars".to_owned()),
+    );
+    print_line(
+        "Interactive TUI",
+        CapabilityStatus::Implemented,
+        Some("menu-based terminal interface covering loopback engines and history".to_owned()),
+    );
     println!();
     println!("AI");
-    print_line(
-        "NVIDIA briefings",
-        CapabilityStatus::NotImplemented,
-        Some("optional integration is not implemented".to_owned()),
-    );
+    let config = load_config().unwrap_or_default();
+    let has_key = has_nvidia_api_key();
+    let (ai_status, ai_details) = if config.ai_enabled && has_key {
+        (
+            CapabilityStatus::Available,
+            format!("enabled with NVIDIA_API_KEY set; model {}", config.ai_model),
+        )
+    } else if has_key {
+        (
+            CapabilityStatus::Implemented,
+            "NVIDIA_API_KEY set but ai_enabled=false".to_owned(),
+        )
+    } else {
+        (
+            CapabilityStatus::Implemented,
+            "optional client ready; set NVIDIA_API_KEY and ai_enabled=true".to_owned(),
+        )
+    };
+    print_line("NVIDIA briefings", ai_status, Some(ai_details));
     println!();
     println!("SYSTEM STATUS");
     println!("  Foundation ready; active network probes are loopback-only.");
@@ -366,7 +414,7 @@ async fn run_tcp_scan(
     timeout_ms: u64,
     concurrency: usize,
     confirmed: bool,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<TcpScanReport> {
     let plan = ScanPlan {
         scan_id: Uuid::new_v4(),
         target,
@@ -383,14 +431,7 @@ async fn run_tcp_scan(
     println!("Plan confirmé — sonde TCP Connect vers localhost uniquement.");
     println!("Cible       : {}", plan.target);
     println!("Profil      : {:?}", plan.profile);
-    println!(
-        "Ports       : {}",
-        plan.ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    );
+    println!("Ports       : {}", format_ports(&plan.ports));
     println!("Timeout     : {} ms", plan.timeout_ms);
     println!("Concurrence : {}", plan.max_concurrency);
     println!("Base SQLite : {}", database_path.display());
@@ -459,10 +500,13 @@ async fn run_tcp_scan(
     } else {
         println!("Durée : {} ms.", report.elapsed_ms);
     }
-    Ok(())
+    Ok(report)
 }
 
 fn show_history(limit: usize) -> anyhow::Result<()> {
+    if !(1..=MAX_HISTORY_LIMIT).contains(&limit) {
+        bail!("--last doit être compris entre 1 et {MAX_HISTORY_LIMIT}");
+    }
     let (path, database) = open_database().context("unable to open scan database")?;
     println!("Historique — {}", path.display());
     let scans = database.list_scans(limit)?;
@@ -527,11 +571,23 @@ fn comparison_status(scan: &ScanRecord, port: u16) -> String {
     }
 }
 
-fn show_results(scan_id: Uuid) -> anyhow::Result<()> {
+fn load_scan(scan_id: Uuid) -> anyhow::Result<ScanRecord> {
     let (path, database) = open_database().context("unable to open scan database")?;
-    let scan = database
+    database
         .get_scan(scan_id)?
-        .with_context(|| format!("scan {scan_id} not found in {}", path.display()))?;
+        .with_context(|| format!("scan {scan_id} not found in {}", path.display()))
+}
+
+fn format_ports(ports: &[u16]) -> String {
+    ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn show_results(scan_id: Uuid) -> anyhow::Result<()> {
+    let scan = load_scan(scan_id)?;
     print_scan_record(&scan);
     Ok(())
 }
@@ -543,14 +599,7 @@ fn print_scan_record(scan: &ScanRecord) {
     println!("État        : {:?}", scan.state);
     println!("Durée       : {} ms", scan.elapsed_ms);
     println!("Ports       : {} sélectionné(s)", scan.selected_ports.len());
-    println!(
-        "Sélection   : {}",
-        scan.selected_ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    );
+    println!("Sélection   : {}", format_ports(&scan.selected_ports));
     println!("Observés    : {}", scan.ports.len());
     for result in &scan.ports {
         println!(
@@ -561,10 +610,7 @@ fn print_scan_record(scan: &ScanRecord) {
 }
 
 fn export_report(scan_id: Uuid, format: ReportFormatArg, output: PathBuf) -> anyhow::Result<()> {
-    let (database_path, database) = open_database().context("unable to open scan database")?;
-    let scan = database
-        .get_scan(scan_id)?
-        .with_context(|| format!("scan {scan_id} not found in {}", database_path.display()))?;
+    let scan = load_scan(scan_id)?;
     let format = match format {
         ReportFormatArg::Json => ReportFormat::Json,
         ReportFormatArg::Text => ReportFormat::Text,
@@ -634,19 +680,25 @@ fn default_data_directory() -> anyhow::Result<PathBuf> {
 }
 
 fn confirm_plan(plan: &ScanPlan, confirmed: bool) -> anyhow::Result<()> {
-    println!("CIBLE LOCALE : {}", plan.target);
-    println!(
-        "PORTS : {}",
-        plan.ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    );
-    println!(
-        "Limites : timeout {} ms, concurrence {}",
-        plan.timeout_ms, plan.max_concurrency
-    );
+    confirm_action(
+        plan.target,
+        &plan.ports,
+        plan.timeout_ms,
+        plan.max_concurrency,
+        confirmed,
+    )
+}
+
+fn confirm_action(
+    target: IpAddr,
+    ports: &[u16],
+    timeout_ms: u64,
+    concurrency: usize,
+    confirmed: bool,
+) -> anyhow::Result<()> {
+    println!("CIBLE LOCALE : {target}");
+    println!("PORTS : {}", format_ports(ports));
+    println!("Limites : timeout {timeout_ms} ms, concurrence {concurrency}");
     if confirmed {
         return Ok(());
     }
@@ -677,20 +729,15 @@ async fn run_udp_scan(
     ports: Vec<u16>,
     timeout_ms: u64,
     concurrency: usize,
+    confirmed: bool,
 ) -> anyhow::Result<()> {
     validate_udp_plan(target, &ports, timeout_ms, concurrency).context("scan plan rejected")?;
+    confirm_action(target, &ports, timeout_ms, concurrency, confirmed)?;
 
     println!();
-    println!("Scan UDP — cible {}", target);
-    println!(
-        "Ports : {}",
-        ports
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(",")
-    );
-    println!("Timeout : {} ms", timeout_ms);
+    println!("Scan UDP — cible {target}");
+    println!("Ports : {}", format_ports(&ports));
+    println!("Timeout : {timeout_ms} ms");
 
     let report = scan_udp_ports(target, ports, timeout_ms, concurrency)
         .await
@@ -706,43 +753,120 @@ async fn run_udp_scan(
     Ok(())
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ScanSummary {
+    open_ports: Vec<u16>,
+    closed: usize,
+    timed_out: usize,
+    unknown: usize,
+    unobserved: usize,
+}
+
+fn summarize_scan(scan: &ScanRecord) -> ScanSummary {
+    let mut summary = ScanSummary::default();
+    for result in &scan.ports {
+        match result.status {
+            PortStatus::Open => summary.open_ports.push(result.port),
+            PortStatus::Closed => summary.closed += 1,
+            PortStatus::TimedOut => summary.timed_out += 1,
+            PortStatus::Unknown => summary.unknown += 1,
+        }
+    }
+    summary.open_ports.sort_unstable();
+    summary.unobserved = scan.selected_ports.len().saturating_sub(scan.ports.len());
+    summary
+}
+
 fn analyze_scan(scan_id: Uuid) -> anyhow::Result<()> {
-    let (path, database) = open_database().context("unable to open scan database")?;
-    let scan = database
-        .get_scan(scan_id)?
-        .with_context(|| format!("scan {scan_id} not found in {}", path.display()))?;
+    let scan = load_scan(scan_id)?;
+    let summary = summarize_scan(&scan);
     println!("Analyse — {}", scan.target);
+    println!("État               : {:?}", scan.state);
+    println!("Durée              : {} ms", scan.elapsed_ms);
     println!("Ports sélectionnés : {}", scan.selected_ports.len());
-    println!("Ports observés : {}", scan.ports.len());
+    println!("Ports observés     : {}", scan.ports.len());
+    println!("  Ouverts          : {}", summary.open_ports.len());
+    println!("  Fermés           : {}", summary.closed);
+    println!("  Expirés          : {}", summary.timed_out);
+    println!("  Inconnus         : {}", summary.unknown);
+    if summary.unobserved > 0 {
+        println!("  Non observés     : {}", summary.unobserved);
+    }
+    if !summary.open_ports.is_empty() {
+        println!("Ports ouverts      : {}", format_ports(&summary.open_ports));
+    }
     Ok(())
 }
 
+fn format_service_detection(detection: &ServiceDetection) -> String {
+    let name = detection.service.as_deref().unwrap_or("non identifié");
+    let mut details = String::from(name);
+    match (detection.product.as_deref(), detection.version.as_deref()) {
+        (Some(product), Some(version)) => details.push_str(&format!(" ({product} {version})")),
+        (Some(product), None) => details.push_str(&format!(" ({product})")),
+        _ => {}
+    }
+    format!(
+        "{}:{} — {} (confiance {}%)",
+        detection.target, detection.port, details, detection.confidence
+    )
+}
+
 async fn run_assess(target: IpAddr) -> anyhow::Result<()> {
+    if !target.is_loopback() {
+        bail!("assess est limité aux adresses loopback (127.0.0.0/8 ou ::1)");
+    }
+
     let interfaces = list_interfaces().context("unable to enumerate interfaces")?;
-    println!("Évaluation défensive — {}", target);
+    println!("Évaluation défensive — {target}");
     println!("Interfaces locales énumérées : {}", interfaces.len());
 
     let hosts = discover_hosts(Some(vec![target]), 800).await?;
-    println!("Hôtes découverts : {}", hosts.len());
+    for host in &hosts {
+        println!("Hôte {} : {:?}", host.ip, host.availability);
+    }
 
-    let ports = vec![21u16, 22, 23, 25, 53, 80, 110, 135, 139, 443, 445];
-    for port in ports {
-        if let Ok(service) = detect_service(target, port).await
-            && service.confidence > 0
-        {
-            println!(
-                "{}:{} {:?} — service détecté",
-                target, port, service.service
-            );
+    let plan = ScanPlan {
+        scan_id: Uuid::new_v4(),
+        target,
+        ports: ASSESSMENT_PORTS.to_vec(),
+        timeout_ms: 800,
+        max_concurrency: ASSESSMENT_PORTS.len(),
+        profile: ScanProfile::Custom,
+    };
+    let (events_tx, mut events_rx) = mpsc::channel::<ScanEvent>(64);
+    let (_cancel_tx, cancel_rx) = watch::channel(false);
+    let drain = tokio::spawn(async move { while events_rx.recv().await.is_some() {} });
+    let report = scan_tcp_connect(plan, events_tx, cancel_rx)
+        .await
+        .context("échec du scan TCP d'évaluation")?;
+    drain.await.context("event drain task failed")?;
+
+    let mut open_ports: Vec<u16> = report
+        .results
+        .into_iter()
+        .filter(|result| result.status == PortStatus::Open)
+        .map(|result| result.port)
+        .collect();
+    open_ports.sort_unstable();
+
+    println!("Ports ouverts observés : {}", open_ports.len());
+    for &port in &open_ports {
+        if let Ok(service) = detect_service(target, port).await {
+            println!("  {}", format_service_detection(&service));
         }
     }
 
     let os = fingerprint_os(target)?;
-    println!("Empreinte OS : {:?}", os.os_family);
+    println!(
+        "Empreinte OS locale : {} (confiance {}%)",
+        os.os_family.as_deref().unwrap_or("inconnue"),
+        os.confidence
+    );
 
-    let vulns = assess_vulnerabilities(target).await?;
-    println!("Résultats vulnérabilité : {}", vulns.len());
-    for finding in vulns {
+    let findings = assess_vulnerabilities_for_ports(target, &open_ports)?;
+    println!("Constats défensifs heuristiques : {}", findings.len());
+    for finding in findings {
         println!(
             "  [{:?}] {} — {}",
             finding.severity, finding.id, finding.description
@@ -750,6 +874,669 @@ async fn run_assess(target: IpAddr) -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+async fn run_hosts_discovery(target: Option<IpAddr>, timeout_ms: u64) -> anyhow::Result<()> {
+    let hosts = discover_hosts(target.map(|ip| vec![ip]), timeout_ms).await?;
+    if hosts.is_empty() {
+        println!("Aucun hôte observé.");
+    }
+    for host in hosts {
+        if host.availability == HostAvailability::Uncertain {
+            println!(
+                "{} — disponibilité : {:?} (cible hors loopback, aucune sonde envoyée)",
+                host.ip, host.availability
+            );
+        } else {
+            println!("{} — disponibilité : {:?}", host.ip, host.availability);
+        }
+    }
+    Ok(())
+}
+
+async fn probe_open_ports(
+    target: IpAddr,
+    ports: Vec<u16>,
+    timeout_ms: u64,
+    concurrency: usize,
+) -> anyhow::Result<Vec<u16>> {
+    let plan = ScanPlan {
+        scan_id: Uuid::new_v4(),
+        target,
+        ports,
+        timeout_ms,
+        max_concurrency: concurrency,
+        profile: ScanProfile::Custom,
+    };
+    let (events_tx, mut events_rx) = mpsc::channel::<ScanEvent>(2048);
+    let (_cancel_tx, cancel_rx) = watch::channel(false);
+    let drain = tokio::spawn(async move { while events_rx.recv().await.is_some() {} });
+    let report = scan_tcp_connect(plan, events_tx, cancel_rx)
+        .await
+        .context("échec du scan TCP")?;
+    drain.await.context("event drain task failed")?;
+
+    let mut open_ports: Vec<u16> = report
+        .results
+        .into_iter()
+        .filter(|result| result.status == PortStatus::Open)
+        .map(|result| result.port)
+        .collect();
+    open_ports.sort_unstable();
+    Ok(open_ports)
+}
+
+async fn run_services_scan(
+    target: IpAddr,
+    ports: Vec<u16>,
+    timeout_ms: u64,
+    concurrency: usize,
+    confirmed: bool,
+) -> anyhow::Result<()> {
+    if !target.is_loopback() {
+        bail!("la détection de services est limitée au loopback (127.0.0.0/8 ou ::1)");
+    }
+    confirm_action(target, &ports, timeout_ms, concurrency, confirmed)?;
+
+    let open_ports = probe_open_ports(target, ports, timeout_ms, concurrency).await?;
+    println!("Ports ouverts observés : {}", open_ports.len());
+    for port in open_ports {
+        let detection = detect_service(target, port).await?;
+        println!("  {}", format_service_detection(&detection));
+    }
+    Ok(())
+}
+
+fn run_os_scan(target: IpAddr, confirmed: bool) -> anyhow::Result<()> {
+    if !target.is_loopback() {
+        bail!("l'empreinte OS locale est limitée au loopback (127.0.0.0/8 ou ::1)");
+    }
+    if !confirmed {
+        println!("CIBLE LOCALE : {target} (heuristique OS locale sans sonde réseau)");
+        confirm_prompt()?;
+    }
+    let os = fingerprint_os(target)?;
+    println!(
+        "Empreinte OS locale : {} (confiance {}%)",
+        os.os_family.as_deref().unwrap_or("inconnue"),
+        os.confidence
+    );
+    Ok(())
+}
+
+async fn run_vulnerabilities_scan(
+    target: IpAddr,
+    ports: Vec<u16>,
+    timeout_ms: u64,
+    concurrency: usize,
+    confirmed: bool,
+) -> anyhow::Result<()> {
+    if !target.is_loopback() {
+        bail!("l'évaluation défensive est limitée au loopback (127.0.0.0/8 ou ::1)");
+    }
+    confirm_action(target, &ports, timeout_ms, concurrency, confirmed)?;
+
+    let open_ports = probe_open_ports(target, ports, timeout_ms, concurrency).await?;
+    println!("Ports ouverts observés : {}", open_ports.len());
+    let findings = assess_vulnerabilities_for_ports(target, &open_ports)?;
+    println!("Constats défensifs heuristiques : {}", findings.len());
+    for finding in findings {
+        println!(
+            "  [{:?}] {} — {} ({})",
+            finding.severity,
+            finding.id,
+            finding.description,
+            finding
+                .remediation
+                .as_deref()
+                .unwrap_or("vérifier manuellement")
+        );
+    }
+    Ok(())
+}
+
+async fn run_complete_scan(
+    target: IpAddr,
+    ports: Vec<u16>,
+    profile: ScanProfile,
+    timeout_ms: u64,
+    concurrency: usize,
+    confirmed: bool,
+) -> anyhow::Result<()> {
+    if !target.is_loopback() {
+        bail!("l'audit complet est limité au loopback (127.0.0.0/8 ou ::1)");
+    }
+    let interfaces = list_interfaces().context("unable to enumerate interfaces")?;
+    println!("Audit complet loopback — {target}");
+    println!("Interfaces locales énumérées : {}", interfaces.len());
+
+    let report = run_tcp_scan(target, ports, profile, timeout_ms, concurrency, confirmed).await?;
+    let mut open_ports: Vec<u16> = report
+        .results
+        .into_iter()
+        .filter(|result| result.status == PortStatus::Open)
+        .map(|result| result.port)
+        .collect();
+    open_ports.sort_unstable();
+
+    println!();
+    println!("Services détectés (ports ouverts : {})", open_ports.len());
+    for &port in &open_ports {
+        if let Ok(service) = detect_service(target, port).await {
+            println!("  {}", format_service_detection(&service));
+        }
+    }
+
+    let os = fingerprint_os(target)?;
+    println!(
+        "Empreinte OS locale : {} (confiance {}%)",
+        os.os_family.as_deref().unwrap_or("inconnue"),
+        os.confidence
+    );
+
+    let findings = assess_vulnerabilities_for_ports(target, &open_ports)?;
+    println!("Constats défensifs heuristiques : {}", findings.len());
+    for finding in findings {
+        println!(
+            "  [{:?}] {} — {}",
+            finding.severity, finding.id, finding.description
+        );
+    }
+    Ok(())
+}
+
+fn confirm_prompt() -> anyhow::Result<()> {
+    let stdin = io::stdin();
+    if !stdin.is_terminal() {
+        bail!("confirmation requise; relancez avec --yes");
+    }
+    print!("Confirmer ? [o/N] ");
+    io::stdout()
+        .flush()
+        .context("failed to flush confirmation prompt")?;
+    let mut answer = String::new();
+    stdin
+        .read_line(&mut answer)
+        .context("failed to read confirmation")?;
+    if !matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "o" | "oui" | "y" | "yes"
+    ) {
+        bail!("opération annulée avant son lancement");
+    }
+    Ok(())
+}
+
+fn config_path() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("RO0T_CLI_CONFIG_PATH") {
+        return Ok(PathBuf::from(path));
+    }
+    Ok(default_data_directory()?
+        .join("Ro0t_CLI")
+        .join("config.toml"))
+}
+
+fn load_config() -> anyhow::Result<AppConfig> {
+    let path = config_path()?;
+    AppConfig::load(&path).with_context(|| format!("impossible de lire {}", path.display()))
+}
+
+fn resolve_scan_defaults(
+    profile: Option<ProfileArg>,
+    timeout_ms: Option<u64>,
+    concurrency: Option<usize>,
+    config: &AppConfig,
+) -> (ProfileArg, u64, usize) {
+    let default_profile = match config.default_profile.as_str() {
+        "standard" => ProfileArg::Standard,
+        _ => ProfileArg::Quick,
+    };
+    (
+        profile.unwrap_or(default_profile),
+        timeout_ms.unwrap_or(config.default_timeout_ms),
+        concurrency.unwrap_or(config.default_concurrency),
+    )
+}
+
+fn has_nvidia_api_key() -> bool {
+    std::env::var("NVIDIA_API_KEY")
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+}
+
+fn show_settings() -> anyhow::Result<()> {
+    let path = config_path()?;
+    let config = AppConfig::load(&path)?;
+    println!("Paramètres locaux — {}", path.display());
+    for (key, value) in config.entries() {
+        println!("  {key} = {value}");
+    }
+    println!(
+        "  NVIDIA_API_KEY = {}",
+        if has_nvidia_api_key() {
+            "définie (masquée)"
+        } else {
+            "non définie"
+        }
+    );
+    Ok(())
+}
+
+fn manage_config(key: Option<String>, value: Option<String>) -> anyhow::Result<()> {
+    let path = config_path()?;
+    let mut config = AppConfig::load(&path)?;
+    match (key, value) {
+        (None, None) => {
+            println!("Clés de configuration valides ({}) :", path.display());
+            for k in CONFIG_KEYS {
+                println!("  {k} = {}", config.get_value(k)?);
+            }
+            Ok(())
+        }
+        (None, Some(_)) => bail!("--value nécessite --key"),
+        (Some(key), None) => {
+            println!("{}", config.get_value(&key)?);
+            Ok(())
+        }
+        (Some(key), Some(value)) => {
+            config.set_value(&key, &value)?;
+            config.save(&path)?;
+            println!("Enregistré : {key} = {}", config.get_value(&key)?);
+            Ok(())
+        }
+    }
+}
+
+fn run_ai(action: AiAction, target: Option<String>, confirmed: bool) -> anyhow::Result<()> {
+    let config = load_config()?;
+    let has_key = has_nvidia_api_key();
+
+    match action {
+        AiAction::Status => {
+            println!("Intégration IA NVIDIA :");
+            println!(
+                "  Activée        : {}",
+                if config.ai_enabled { "oui" } else { "non" }
+            );
+            println!("  Endpoint       : {}", config.ai_endpoint);
+            println!("  Modèle         : {}", config.ai_model);
+            println!(
+                "  NVIDIA_API_KEY : {}",
+                if has_key {
+                    "définie (masquée)"
+                } else {
+                    "non définie"
+                }
+            );
+            Ok(())
+        }
+        AiAction::Config => {
+            println!("Configuration sécurisée de NVIDIA AI :");
+            println!(
+                "  1. Définir la clé dans l'environnement (jamais stockée dans SQLite/TOML) :"
+            );
+            println!("     PowerShell : $env:NVIDIA_API_KEY = \"nvapi-...\"");
+            println!("     sh/bash    : export NVIDIA_API_KEY=\"nvapi-...\"");
+            println!("  2. Activer et choisir le modèle via config :");
+            println!("     ro0t config --key ai_enabled --value true");
+            println!(
+                "     ro0t config --key ai_model --value {}",
+                config.ai_model
+            );
+            println!(
+                "     ro0t config --key ai_endpoint --value {}",
+                config.ai_endpoint
+            );
+            Ok(())
+        }
+        AiAction::Briefing => {
+            let scan_id_raw = target
+                .ok_or_else(|| anyhow::anyhow!("--target <SCAN_UUID> requis pour briefing"))?;
+            let scan_id: Uuid = scan_id_raw
+                .parse()
+                .context("--target doit être un Scan ID (UUID) valide")?;
+            let scan = load_scan(scan_id)?;
+            let prompt = build_scan_ai_prompt(&scan, "briefing");
+            execute_nvidia_prompt(&config, &prompt, confirmed)
+        }
+        AiAction::Explain => {
+            let target_raw = target.ok_or_else(|| {
+                anyhow::anyhow!("--target <SCAN_UUID ou PORT> requis pour explain")
+            })?;
+            if let Ok(port) = target_raw.parse::<u16>()
+                && port > 0
+            {
+                println!("{}", explain_port_locally(port));
+                return Ok(());
+            }
+            let scan_id: Uuid = target_raw
+                .parse()
+                .context("--target doit être un numéro de port (1-65535) ou un Scan ID (UUID)")?;
+            let scan = load_scan(scan_id)?;
+            let prompt = build_scan_ai_prompt(&scan, "explain");
+            execute_nvidia_prompt(&config, &prompt, confirmed)
+        }
+    }
+}
+
+fn explain_port_locally(port: u16) -> String {
+    let description = match port {
+        21 => "FTP (transfert de fichiers non chiffré — préférer SFTP/FTPS)",
+        22 => "SSH (administration distante chiffrée — privilégier l'auth par clé publique)",
+        23 => "Telnet (accès terminal non chiffré — à remplacer par SSH)",
+        25 => "SMTP (transfert de courriel)",
+        53 => "DNS (résolution de noms)",
+        80 => "HTTP (trafic web non chiffré — envisager HTTPS/TLS hors loopback)",
+        110 => "POP3 (relève de courriel — préférer POP3S)",
+        135 => "MSRPC (appels de procédure distante Windows)",
+        139 => "NetBIOS Session Service (partage Windows historique)",
+        143 => "IMAP (relève de courriel — préférer IMAPS)",
+        443 => "HTTPS (trafic web chiffré via TLS)",
+        445 => "SMB (partage de fichiers — restreindre par pare-feu)",
+        3000 => "Port fréquent de serveurs web de développement (Node/Grafana)",
+        3306 => "MySQL / MariaDB (base de données relationnelle)",
+        3389 => "RDP (bureau à distance Windows — protéger par VPN/MFA)",
+        5000 => "Port fréquent d'API/serveurs de développement (Flask/ASP.NET)",
+        5432 => "PostgreSQL (base de données relationnelle)",
+        5900 => "VNC (contrôle graphique distant — encapsuler via SSH/VPN)",
+        6379 => "Redis (cache clé-valeur — activer ACL et protected-mode)",
+        8000 => "Port fréquent de serveurs HTTP/API de développement",
+        8080 => "HTTP alternatif / proxy / serveur applicatif",
+        8443 => "HTTPS alternatif",
+        9000 => "Port applicatif courant (PHP-FPM, SonarQube, MinIO, etc.)",
+        _ => "Port non répertorié dans le dictionnaire local de Ro0t_CLI",
+    };
+    format!("Port {port} : {description}")
+}
+
+fn build_scan_ai_prompt(scan: &ScanRecord, mode: &str) -> String {
+    let summary = summarize_scan(scan);
+    let instruction = if mode == "briefing" {
+        "Rédige un briefing défensif concis en français à partir de ces observations brutes sans inventer de vulnérabilités ni de versions."
+    } else {
+        "Explique simplement en français ce que signifient ces observations de ports sans inventer de vulnérabilités ni de versions."
+    };
+    let ports_text = if scan.ports.is_empty() {
+        "aucun port observé".to_owned()
+    } else {
+        scan.ports
+            .iter()
+            .map(|r| format!("{}:{:?} ({} ms)", r.port, r.status, r.elapsed_ms))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!(
+        "{instruction}\n\
+         Scan ID: {}\n\
+         Cible: {}\n\
+         État: {:?}\n\
+         Durée: {} ms\n\
+         Ports sélectionnés: {}\n\
+         Résumé: {} ouverts, {} fermés, {} expirés, {} inconnus, {} non observés\n\
+         Détails: {ports_text}",
+        scan.id,
+        scan.target,
+        scan.state,
+        scan.elapsed_ms,
+        format_ports(&scan.selected_ports),
+        summary.open_ports.len(),
+        summary.closed,
+        summary.timed_out,
+        summary.unknown,
+        summary.unobserved,
+    )
+}
+
+fn build_nvidia_payload(model: &str, prompt: &str) -> serde_json::Value {
+    serde_json::json!({
+        "model": model,
+        "messages": [
+            {
+                "role": "system",
+                "content": "Tu es un assistant défensif pour Ro0t_CLI. Ne prétends jamais confirmer une CVE absente des données fournies."
+            },
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        "temperature": 0.2,
+        "max_tokens": 512
+    })
+}
+
+fn extract_nvidia_content(body: &str) -> anyhow::Result<String> {
+    let json: serde_json::Value =
+        serde_json::from_str(body).context("réponse JSON invalide de l'API NVIDIA")?;
+    let content = json
+        .get("choices")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|choices| choices.first())
+        .and_then(|choice| choice.get("message"))
+        .and_then(|message| message.get("content"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .context("réponse NVIDIA sans contenu exploitable")?;
+    Ok(content.trim().to_owned())
+}
+
+fn execute_nvidia_prompt(config: &AppConfig, prompt: &str, confirmed: bool) -> anyhow::Result<()> {
+    if !config.ai_enabled {
+        bail!(
+            "l'intégration IA est désactivée ; activez-la avec : ro0t config --key ai_enabled --value true"
+        );
+    }
+    let api_key = std::env::var("NVIDIA_API_KEY")
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .context("variable d'environnement NVIDIA_API_KEY absente")?;
+    if api_key
+        .chars()
+        .any(|ch| ch.is_control() || ch == '"' || ch == '\\')
+    {
+        bail!("NVIDIA_API_KEY contient des caractères non autorisés");
+    }
+
+    println!(
+        "Données qui seront transmises à {} (modèle {}) :",
+        config.ai_endpoint, config.ai_model
+    );
+    println!("---");
+    println!("{prompt}");
+    println!("---");
+    if !confirmed {
+        confirm_prompt()?;
+    }
+
+    let payload = serde_json::to_vec(&build_nvidia_payload(&config.ai_model, prompt))?;
+    let tmp_path = std::env::temp_dir().join(format!("ro0t-ai-{}.json", Uuid::new_v4()));
+    std::fs::write(&tmp_path, payload).context("impossible d'écrire la charge JSON temporaire")?;
+
+    let mut child = match Command::new("curl")
+        .args([
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "30",
+            "--config",
+            "-",
+            "--header",
+            "Content-Type: application/json",
+            "--data-binary",
+            &format!("@{}", tmp_path.display()),
+            "--write-out",
+            "\n%{http_code}",
+            &config.ai_endpoint,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(error).context("l'appel IA nécessite curl, introuvable dans PATH");
+        }
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        // Pass the bearer token via stdin so it never appears in process arguments.
+        writeln!(stdin, "header = \"Authorization: Bearer {api_key}\"")
+            .context("impossible de transmettre l'en-tête d'autorisation à curl")?;
+    }
+    let output = child
+        .wait_with_output()
+        .context("échec de l'exécution de curl")?;
+    let _ = std::fs::remove_file(&tmp_path);
+
+    if !output.status.success() {
+        bail!(
+            "impossible de joindre l'API NVIDIA: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+
+    let response_text = String::from_utf8_lossy(&output.stdout);
+    let (body, status) = response_text
+        .rsplit_once('\n')
+        .context("réponse de l'API NVIDIA incomplète")?;
+    if status.trim() != "200" {
+        bail!("l'API NVIDIA a répondu avec le code HTTP {}", status.trim());
+    }
+
+    println!("{}", extract_nvidia_content(body)?);
+    Ok(())
+}
+
+async fn run_tui() -> anyhow::Result<()> {
+    let stdin = io::stdin();
+    if !stdin.is_terminal() {
+        bail!("l'interface TUI nécessite un terminal interactif");
+    }
+
+    loop {
+        let ai_label = match load_config() {
+            Ok(config) if config.ai_enabled && has_nvidia_api_key() => "prête",
+            Ok(_) if has_nvidia_api_key() => "clé présente, désactivée",
+            _ => "non configurée",
+        };
+        let choice = {
+            let mut reader = stdin.lock();
+            let mut writer = io::stdout();
+            prompt_menu(&mut reader, &mut writer, ai_label)?
+        };
+        let result = match choice {
+            Some(MenuAction::Interfaces) => print_interfaces(),
+            Some(MenuAction::ScanTcp) => tui_scan_tcp().await,
+            Some(MenuAction::ScanUdp) => tui_scan_udp().await,
+            Some(MenuAction::Assess) => tui_assess().await,
+            Some(MenuAction::History) => show_history(10),
+            Some(MenuAction::ResultsOrAnalyze) => tui_inspect_scan(),
+            Some(MenuAction::ExportReport) => tui_export_report(),
+            Some(MenuAction::Settings) => show_settings(),
+            Some(MenuAction::Doctor) => doctor(),
+            Some(MenuAction::AiStatus) => run_ai(AiAction::Status, None, false),
+            Some(MenuAction::Exit) => break,
+            None => {
+                println!("Choix invalide. Entrez un nombre entre 0 et 10.");
+                Ok(())
+            }
+        };
+        if let Err(error) = result {
+            eprintln!("Erreur : {error}");
+        }
+        println!();
+    }
+
+    Ok(())
+}
+
+fn read_line_prompt(prompt: &str) -> anyhow::Result<String> {
+    print!("{prompt}");
+    io::stdout().flush().context("failed to flush prompt")?;
+    let mut line = String::new();
+    io::stdin()
+        .read_line(&mut line)
+        .context("failed to read input")?;
+    Ok(line.trim().to_owned())
+}
+
+async fn tui_scan_tcp() -> anyhow::Result<()> {
+    let config = load_config()?;
+    let target_raw = read_line_prompt("Cible loopback [127.0.0.1] : ")?;
+    let target: IpAddr = if target_raw.is_empty() {
+        "127.0.0.1".parse()?
+    } else {
+        target_raw.parse().context("adresse IP invalide")?
+    };
+    let ports_raw = read_line_prompt("Ports (vide = profil par défaut) : ")?;
+    let (profile_arg, timeout_ms, concurrency) = resolve_scan_defaults(None, None, None, &config);
+    let custom = (!ports_raw.is_empty()).then_some(ports_raw.as_str());
+    let (ports, profile) = select_ports(profile_arg, custom)?;
+    run_tcp_scan(target, ports, profile, timeout_ms, concurrency, false)
+        .await
+        .map(|_| ())
+}
+
+async fn tui_scan_udp() -> anyhow::Result<()> {
+    let config = load_config()?;
+    let target_raw = read_line_prompt("Cible loopback [127.0.0.1] : ")?;
+    let target: IpAddr = if target_raw.is_empty() {
+        "127.0.0.1".parse()?
+    } else {
+        target_raw.parse().context("adresse IP invalide")?
+    };
+    let ports_raw = read_line_prompt("Ports UDP (ex. 53,123) : ")?;
+    let ports = parse_port_list(&ports_raw)?;
+    run_udp_scan(
+        target,
+        ports,
+        config.default_timeout_ms,
+        config.default_concurrency,
+        false,
+    )
+    .await
+}
+
+async fn tui_assess() -> anyhow::Result<()> {
+    let target_raw = read_line_prompt("Cible loopback [127.0.0.1] : ")?;
+    let target: IpAddr = if target_raw.is_empty() {
+        "127.0.0.1".parse()?
+    } else {
+        target_raw.parse().context("adresse IP invalide")?
+    };
+    if !target.is_loopback() {
+        bail!("assess est limité aux adresses loopback (127.0.0.0/8 ou ::1)");
+    }
+    confirm_prompt()?;
+    run_assess(target).await
+}
+
+fn tui_inspect_scan() -> anyhow::Result<()> {
+    let id_raw = read_line_prompt("Scan ID (UUID) : ")?;
+    let scan_id: Uuid = id_raw.parse().context("Scan ID invalide")?;
+    show_results(scan_id)?;
+    println!();
+    analyze_scan(scan_id)
+}
+
+fn tui_export_report() -> anyhow::Result<()> {
+    let id_raw = read_line_prompt("Scan ID (UUID) : ")?;
+    let scan_id: Uuid = id_raw.parse().context("Scan ID invalide")?;
+    let format_raw = read_line_prompt("Format [text/json/html] (text) : ")?;
+    let format = match format_raw.to_ascii_lowercase().as_str() {
+        "" | "text" | "txt" => ReportFormatArg::Text,
+        "json" => ReportFormatArg::Json,
+        "html" => ReportFormatArg::Html,
+        other => bail!("format invalide : {other}"),
+    };
+    let output_raw = read_line_prompt("Chemin du fichier de sortie : ")?;
+    if output_raw.is_empty() {
+        bail!("chemin de sortie requis");
+    }
+    export_report(scan_id, format, PathBuf::from(output_raw))
 }
 
 #[cfg(test)]
@@ -764,6 +1551,86 @@ mod tests {
         let available = update_message("0.1.0", "0.2.0");
         assert!(available.contains("npm update -g ro0t-cli"));
         assert!(available.contains("Aucune mise à jour n'a été installée"));
+
+        let newer_local = update_message("0.2.0", "0.1.0");
+        assert!(newer_local.contains("plus récent"));
+    }
+
+    #[test]
+    fn summarizes_scan_observations_by_status() {
+        let scan = ScanRecord {
+            id: Uuid::new_v4(),
+            target: "127.0.0.1".parse().unwrap(),
+            profile: ScanProfile::Custom,
+            timeout_ms: 500,
+            max_concurrency: 2,
+            selected_ports: vec![22, 80, 443, 8080, 9000],
+            started_at_unix_ms: 1,
+            finished_at_unix_ms: 10,
+            elapsed_ms: 9,
+            state: r4_domain::ScanLifecycle::Cancelled,
+            cancelled: true,
+            ports: vec![
+                r4_domain::PortResult {
+                    target: "127.0.0.1".parse().unwrap(),
+                    port: 80,
+                    status: PortStatus::Open,
+                    elapsed_ms: 1,
+                },
+                r4_domain::PortResult {
+                    target: "127.0.0.1".parse().unwrap(),
+                    port: 22,
+                    status: PortStatus::Closed,
+                    elapsed_ms: 1,
+                },
+                r4_domain::PortResult {
+                    target: "127.0.0.1".parse().unwrap(),
+                    port: 443,
+                    status: PortStatus::TimedOut,
+                    elapsed_ms: 5,
+                },
+            ],
+        };
+        let summary = summarize_scan(&scan);
+        assert_eq!(
+            summary,
+            ScanSummary {
+                open_ports: vec![80],
+                closed: 1,
+                timed_out: 1,
+                unknown: 0,
+                unobserved: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn formats_service_detection_without_debug_wrappers() {
+        let detection = ServiceDetection {
+            target: "127.0.0.1".parse().unwrap(),
+            port: 22,
+            service: Some("ssh".to_owned()),
+            product: Some("OpenSSH".to_owned()),
+            version: Some("9.6".to_owned()),
+            confidence: 90,
+        };
+        assert_eq!(
+            format_service_detection(&detection),
+            "127.0.0.1:22 — ssh (OpenSSH 9.6) (confiance 90%)"
+        );
+
+        let unknown = ServiceDetection {
+            target: "127.0.0.1".parse().unwrap(),
+            port: 9999,
+            service: None,
+            product: None,
+            version: None,
+            confidence: 20,
+        };
+        assert_eq!(
+            format_service_detection(&unknown),
+            "127.0.0.1:9999 — non identifié (confiance 20%)"
+        );
     }
 
     #[test]
@@ -809,5 +1676,38 @@ mod tests {
         };
         assert_eq!(comparison_status(&scan, 80), "Non observé");
         assert_eq!(comparison_status(&scan, 443), "Non sélectionné");
+    }
+
+    #[test]
+    fn resolves_scan_defaults_from_config_without_overriding_cli_flags() {
+        let mut config = AppConfig::default();
+        config.set_value("default_profile", "standard").unwrap();
+        config.set_value("default_timeout_ms", "2000").unwrap();
+        config.set_value("default_concurrency", "8").unwrap();
+
+        assert_eq!(
+            resolve_scan_defaults(None, None, None, &config),
+            (ProfileArg::Standard, 2000, 8)
+        );
+        assert_eq!(
+            resolve_scan_defaults(Some(ProfileArg::Quick), Some(500), Some(4), &config),
+            (ProfileArg::Quick, 500, 4)
+        );
+    }
+
+    #[test]
+    fn builds_and_parses_nvidia_ai_payloads_and_local_port_explanations() {
+        let payload = build_nvidia_payload("meta/llama-3.1-8b-instruct", "test prompt");
+        assert_eq!(payload["model"], "meta/llama-3.1-8b-instruct");
+        assert_eq!(payload["messages"][1]["content"], "test prompt");
+
+        let content =
+            extract_nvidia_content(r#"{"choices":[{"message":{"content":"Résumé défensif."}}]}"#)
+                .unwrap();
+        assert_eq!(content, "Résumé défensif.");
+        assert!(extract_nvidia_content("{}").is_err());
+
+        assert!(explain_port_locally(22).contains("SSH"));
+        assert!(explain_port_locally(5432).contains("PostgreSQL"));
     }
 }

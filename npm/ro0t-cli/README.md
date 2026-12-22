@@ -45,8 +45,10 @@ Sur Windows PowerShell, mettez les listes de ports entre guillemets :
 des séparateurs espaces/virgules, mais les guillemets sont plus déterministes.
 
 `ro0t` sans sous-commande affiche l'aide (code 0). Les sondes actives restent
-limitées au loopback ; les commandes non implémentées (`settings`, `tui`,
-types `--kind` correspondants) retournent des messages explicites.
+limitées au loopback ; la configuration (`settings`/`config`), le menu
+interactif (`tui`), les scans loopback (`ports`, `udp`, `services`, `os`,
+`vulnerabilities`, `complete`, `hosts`, `assess`) et l'aide IA (`ai`) sont
+disponibles.
 
 ## Mise à jour / désinstallation
 
@@ -85,9 +87,10 @@ et les SHA-256 restent épinglés dans le paquet).
 
 ## Limites
 
-- Sondes TCP actives : loopback uniquement.
-- Découverte LAN active, UDP, services, OS, vulnérabilités, TUI et NVIDIA non
-  implémentés ; messages explicites conservés.
+- Sondes actives (TCP, UDP, bannières, vérification d'hôte, heuristiques) :
+  loopback uniquement (`127.0.0.0/8` et `::1`).
+- Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
+  paquets et bases CVE : non implémentés.
 - Le package n'est pas publié et aucune release GitHub n'existe à ce jour.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des
   plateformes.

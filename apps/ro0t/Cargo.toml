@@ -6,12 +6,14 @@ autobins = false
 
 [dependencies]
 r4-cli = { path = "../../crates/r4-cli" }
+r4-common = { path = "../../crates/r4-common" }
 r4-core = { path = "../../crates/r4-core" }
 r4-domain = { path = "../../crates/r4-domain" }
 r4-network = { path = "../../crates/r4-network" }
 r4-platform = { path = "../../crates/r4-platform" }
 r4-storage = { path = "../../crates/r4-storage" }
 r4-report = { path = "../../crates/r4-report" }
+r4-tui = { path = "../../crates/r4-tui" }
 anyhow.workspace = true
 clap.workspace = true
 tokio.workspace = true

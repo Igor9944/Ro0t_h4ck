@@ -74,8 +74,13 @@ pub struct PortResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 /// Classification of one UDP port observation.
 pub enum UdpStatus {
+    /// A UDP response datagram was received from the target port.
+    Open,
+    /// No definitive response or ICMP port unreachable was observed.
     OpenOrFiltered,
+    /// An ICMP port-unreachable (connection refused/reset) was received.
     Closed,
+    /// The probe timed out before receiving a response or ICMP error.
     TimedOut,
 }
 
@@ -423,7 +428,7 @@ mod tests {
             mac: None,
             availability: HostAvailability::Available,
         };
-        assert_eq!(host.ip.is_loopback(), true);
+        assert!(host.ip.is_loopback());
         assert_eq!(host.hostname.as_deref(), Some("localhost"));
         assert_eq!(host.availability, HostAvailability::Available);
     }

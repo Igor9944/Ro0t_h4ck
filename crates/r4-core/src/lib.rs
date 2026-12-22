@@ -90,7 +90,7 @@ pub async fn execute_tcp_scan(
         plan.ports.clone(),
     );
     let report = scan_tcp_connect(plan, events.clone(), cancellation).await?;
-    let finished_at_unix_ms = unix_timestamp_ms()?;
+    let finished_at_unix_ms = unix_timestamp_ms()?.max(started_at_unix_ms);
 
     lifecycle = transition(lifecycle, ScanLifecycle::ProcessingResults)?;
     session.state = lifecycle;

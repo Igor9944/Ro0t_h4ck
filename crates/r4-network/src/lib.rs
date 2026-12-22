@@ -6,7 +6,7 @@ use r4_domain::{
     ScanPlan, ServiceDetection, UdpResult, UdpStatus, VulnFinding, VulnStatus,
 };
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     io,
     net::{IpAddr, SocketAddr},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -29,6 +29,16 @@ pub const MAX_TCP_CONCURRENCY: usize = 64;
 pub const MAX_UDP_CONCURRENCY: usize = 64;
 /// Upper bound on host discovery targets.
 pub const MAX_DISCOVERY_HOSTS: usize = 256;
+/// Ports evaluated during a loopback defensive assessment.
+pub const ASSESSMENT_PORTS: &[u16] = &[
+    21, 22, 23, 25, 53, 80, 110, 135, 139, 443, 445, 3306, 5432, 6379,
+];
+const DISCOVERY_PROBE_PORTS: &[u16] = &[22, 80, 443];
+const DISCOVERY_MAX_CONCURRENT_HOSTS: usize = 16;
+const SERVICE_CONNECT_TIMEOUT: Duration = Duration::from_millis(800);
+const SERVICE_READ_TIMEOUT: Duration = Duration::from_millis(400);
+const MAX_BANNER_LEN: usize = 128;
+const ASSESSMENT_TIMEOUT: Duration = Duration::from_millis(800);
 
 /// Errors raised while preparing or running a TCP Connect scan.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -306,6 +316,9 @@ pub enum UdpScanError {
     /// The event receiver was closed during execution.
     #[error("scan event receiver was closed")]
     EventReceiverClosed,
+    /// Binding a local UDP socket failed.
+    #[error("failed to bind UDP socket: {0}")]
+    SocketBind(String),
     /// A worker task unexpectedly failed.
     #[error("UDP worker task failed: {0}")]
     WorkerFailed(String),
@@ -363,8 +376,9 @@ pub fn validate_udp_plan(
 /// Probe UDP ports on a loopback address only.
 ///
 /// Because UDP is connectionless, an absent response cannot distinguish an open
-/// port from a filtered one. Results are reported as `OpenOrFiltered` when no
-/// ICMP port-unreachable is received, and `Closed` when one is received.
+/// port from a filtered one. A received UDP datagram is reported as `Open`, an
+/// ICMP port-unreachable (refused/reset) as `Closed`, inconclusive I/O errors
+/// as `OpenOrFiltered`, and timeouts as `TimedOut`.
 pub async fn scan_udp_ports(
     target: IpAddr,
     ports: Vec<u16>,
@@ -376,6 +390,10 @@ pub async fn scan_udp_ports(
     let scan_id = Uuid::new_v4();
     let scan_started = Instant::now();
     let timeout = Duration::from_millis(timeout_ms);
+    let bind_addr = match target {
+        IpAddr::V4(_) => "0.0.0.0:0",
+        IpAddr::V6(_) => "[::]:0",
+    };
     let mut results = Vec::with_capacity(ports.len());
 
     let mut pending = ports.into_iter();
@@ -383,24 +401,34 @@ pub async fn scan_udp_ports(
 
     for _ in 0..max_concurrency {
         if let Some(port) = pending.next() {
-            let socket = UdpSocket::bind("0.0.0.0:0").await.unwrap();
+            let socket = match UdpSocket::bind(bind_addr).await {
+                Ok(socket) => socket,
+                Err(error) => {
+                    workers.abort_all();
+                    return Err(UdpScanError::SocketBind(error.to_string()));
+                }
+            };
             spawn_udp_probe(&mut workers, socket, target, port, timeout);
         }
     }
 
-    while !workers.is_empty() {
-        if let Some(result) = workers.join_next().await {
-            match result {
-                Ok(result) => results.push(result),
+    while let Some(result) = workers.join_next().await {
+        match result {
+            Ok(result) => results.push(result),
+            Err(error) => {
+                workers.abort_all();
+                return Err(UdpScanError::WorkerFailed(error.to_string()));
+            }
+        }
+        if let Some(port) = pending.next() {
+            let socket = match UdpSocket::bind(bind_addr).await {
+                Ok(socket) => socket,
                 Err(error) => {
                     workers.abort_all();
-                    return Err(UdpScanError::WorkerFailed(error.to_string()));
+                    return Err(UdpScanError::SocketBind(error.to_string()));
                 }
-            }
-            if let Some(port) = pending.next() {
-                let socket = UdpSocket::bind("0.0.0.0:0").await.unwrap();
-                spawn_udp_probe(&mut workers, socket, target, port, timeout);
-            }
+            };
+            spawn_udp_probe(&mut workers, socket, target, port, timeout);
         }
     }
 
@@ -426,11 +454,16 @@ fn spawn_udp_probe(
         let started = Instant::now();
         let address = SocketAddr::new(target, port);
         let status = match time::timeout(timeout, async {
-            let _ = socket.send_to(&[0u8], address).await;
+            if let Err(error) = socket.connect(address).await {
+                return classify_udp_io_error(&error);
+            }
+            if let Err(error) = socket.send(&[0u8]).await {
+                return classify_udp_io_error(&error);
+            }
             let mut buf = [0u8; 1024];
-            match socket.recv_from(&mut buf).await {
-                Ok(_) => UdpStatus::Closed, // ICMP port unreachable received
-                Err(_) => UdpStatus::OpenOrFiltered,
+            match socket.recv(&mut buf).await {
+                Ok(_) => UdpStatus::Open,
+                Err(error) => classify_udp_io_error(&error),
             }
         })
         .await
@@ -447,6 +480,13 @@ fn spawn_udp_probe(
     });
 }
 
+fn classify_udp_io_error(error: &io::Error) -> UdpStatus {
+    match error.kind() {
+        io::ErrorKind::ConnectionRefused | io::ErrorKind::ConnectionReset => UdpStatus::Closed,
+        _ => UdpStatus::OpenOrFiltered,
+    }
+}
+
 /// Errors raised by host discovery.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum DiscoveryError {
@@ -456,6 +496,9 @@ pub enum DiscoveryError {
     /// No hosts were specified.
     #[error("no hosts specified for discovery")]
     EmptyHosts,
+    /// The timeout must be a positive, bounded duration.
+    #[error("timeout must be between 1 and 30000 milliseconds")]
+    InvalidTimeout,
     /// Interface enumeration failed.
     #[error("interface enumeration failed: {0}")]
     InterfaceEnumeration(String),
@@ -464,12 +507,13 @@ pub enum DiscoveryError {
 /// Discover hosts on the local network.
 ///
 /// Without explicit targets, this enumerates local network interfaces and
-/// reports the addresses configured on them. No active probes are sent.
-/// With explicit targets (loopback only for active probes), it performs
-/// TCP Connect checks to confirm availability.
+/// reports the addresses configured on them without sending active probes.
+/// With explicit targets, loopback addresses are verified using bounded TCP
+/// Connect probes (open or refused confirms availability); non-loopback
+/// targets are not probed and are reported as `Uncertain`.
 pub async fn discover_hosts(
     targets: Option<Vec<IpAddr>>,
-    _timeout_ms: u64,
+    timeout_ms: u64,
 ) -> Result<Vec<HostResult>, DiscoveryError> {
     match targets {
         Some(hosts) => {
@@ -479,25 +523,77 @@ pub async fn discover_hosts(
             if hosts.len() > MAX_DISCOVERY_HOSTS {
                 return Err(DiscoveryError::TooManyHosts);
             }
-
-            let mut results = Vec::with_capacity(hosts.len());
-            for ip in hosts {
-                let availability = if ip.is_loopback() {
-                    HostAvailability::Available
-                } else {
-                    HostAvailability::Uncertain
-                };
-                results.push(HostResult {
-                    ip,
-                    hostname: None,
-                    mac: None,
-                    availability,
-                });
+            if timeout_ms == 0 || timeout_ms > 30_000 {
+                return Err(DiscoveryError::InvalidTimeout);
             }
-            Ok(results)
+
+            let timeout = Duration::from_millis(timeout_ms);
+            let mut results = Vec::with_capacity(hosts.len());
+            let mut pending = hosts.into_iter().enumerate();
+            let mut workers = JoinSet::new();
+
+            for _ in 0..DISCOVERY_MAX_CONCURRENT_HOSTS {
+                if let Some((index, ip)) = pending.next() {
+                    spawn_host_probe(&mut workers, index, ip, timeout);
+                }
+            }
+
+            while let Some(joined) = workers.join_next().await {
+                if let Ok(item) = joined {
+                    results.push(item);
+                }
+                if let Some((index, ip)) = pending.next() {
+                    spawn_host_probe(&mut workers, index, ip, timeout);
+                }
+            }
+
+            results.sort_by_key(|(index, _)| *index);
+            Ok(results.into_iter().map(|(_, host)| host).collect())
         }
         None => discover_interfaces(),
     }
+}
+
+fn spawn_host_probe(
+    workers: &mut JoinSet<(usize, HostResult)>,
+    index: usize,
+    ip: IpAddr,
+    timeout: Duration,
+) {
+    workers.spawn(async move {
+        let availability = if ip.is_loopback() {
+            probe_loopback_host(ip, timeout).await
+        } else {
+            HostAvailability::Uncertain
+        };
+        (
+            index,
+            HostResult {
+                ip,
+                hostname: None,
+                mac: None,
+                availability,
+            },
+        )
+    });
+}
+
+async fn probe_loopback_host(target: IpAddr, timeout: Duration) -> HostAvailability {
+    let mut workers = JoinSet::new();
+    for &port in DISCOVERY_PROBE_PORTS {
+        spawn_probe(&mut workers, target, port, timeout);
+    }
+
+    while let Some(joined) = workers.join_next().await {
+        if let Ok(result) = joined
+            && matches!(result.status, PortStatus::Open | PortStatus::Closed)
+        {
+            workers.abort_all();
+            return HostAvailability::Available;
+        }
+    }
+
+    HostAvailability::NotObserved
 }
 
 /// Discover hosts by enumerating local network interfaces (no active probes).
@@ -538,7 +634,7 @@ pub enum ServiceError {
     PortZero,
 }
 
-/// Detect services on one loopback port using banner grabbing.
+/// Detect services on one loopback port using bounded passive/active banner grabbing.
 pub async fn detect_service(target: IpAddr, port: u16) -> Result<ServiceDetection, ServiceError> {
     if !target.is_loopback() {
         return Err(ServiceError::NonLoopbackTarget);
@@ -548,29 +644,31 @@ pub async fn detect_service(target: IpAddr, port: u16) -> Result<ServiceDetectio
     }
 
     let detection = match time::timeout(
-        Duration::from_secs(2),
-        TcpStream::connect(&SocketAddr::new(target, port)),
+        SERVICE_CONNECT_TIMEOUT,
+        TcpStream::connect(SocketAddr::new(target, port)),
     )
     .await
     {
         Ok(Ok(mut stream)) => {
-            let _ = AsyncWriteExt::write_all(&mut stream, b"\r\n").await;
-            let mut buf = [0u8; 512];
-            let service =
-                match tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buf)).await {
-                    Ok(Ok(n)) if n > 0 => {
-                        let banner = String::from_utf8_lossy(&buf[..n]);
-                        Some(banner.trim().to_string())
-                    }
-                    _ => None,
-                };
-            let confidence = service.as_ref().map_or(30, |_| 70);
+            // Try passive read first so greeting-based protocols (SSH, FTP, SMTP)
+            // are not disrupted by an early client payload.
+            let mut raw = read_banner(&mut stream, SERVICE_READ_TIMEOUT).await;
+            if raw.is_empty() {
+                let probe = default_service_probe(port);
+                let _ = stream.write_all(probe).await;
+                raw = read_banner(&mut stream, SERVICE_READ_TIMEOUT).await;
+            }
+            let (service, product, version, confidence) = if raw.is_empty() {
+                (None, None, None, 20)
+            } else {
+                parse_service_banner(&raw)
+            };
             ServiceDetection {
                 target,
                 port,
                 service,
-                product: None,
-                version: None,
+                product,
+                version,
                 confidence,
             }
         }
@@ -585,6 +683,127 @@ pub async fn detect_service(target: IpAddr, port: u16) -> Result<ServiceDetectio
     };
 
     Ok(detection)
+}
+
+async fn read_banner(stream: &mut TcpStream, timeout: Duration) -> Vec<u8> {
+    let mut buf = [0u8; 512];
+    match time::timeout(timeout, stream.read(&mut buf)).await {
+        Ok(Ok(n)) if n > 0 => buf[..n].to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+fn default_service_probe(port: u16) -> &'static [u8] {
+    match port {
+        80 | 3000 | 5000 | 8000 | 8080 | 8081 | 8888 | 9000 => {
+            b"HEAD / HTTP/1.0\r\nHost: localhost\r\n\r\n"
+        }
+        _ => b"\r\n",
+    }
+}
+
+fn sanitize_banner(raw: &str) -> String {
+    let mut cleaned = String::with_capacity(raw.len().min(MAX_BANNER_LEN));
+    let mut chars = raw.chars().peekable();
+    let mut last_was_space = true;
+
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            if matches!(chars.peek(), Some('[')) {
+                chars.next();
+                for esc_ch in chars.by_ref() {
+                    if ('@'..='~').contains(&esc_ch) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if ch == '\r' || ch == '\n' || ch == '\t' || ch == ' ' {
+            if !last_was_space {
+                cleaned.push(' ');
+                last_was_space = true;
+            }
+            continue;
+        }
+        if ch.is_control() {
+            continue;
+        }
+        cleaned.push(ch);
+        last_was_space = false;
+        if cleaned.chars().count() >= MAX_BANNER_LEN {
+            break;
+        }
+    }
+
+    cleaned.trim_end().to_owned()
+}
+
+fn parse_service_banner(raw: &[u8]) -> (Option<String>, Option<String>, Option<String>, u8) {
+    let text = String::from_utf8_lossy(raw);
+    let first_line = text
+        .lines()
+        .map(sanitize_banner)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    if first_line.is_empty() {
+        return (None, None, None, 20);
+    }
+
+    if let Some(rest) = first_line.strip_prefix("SSH-") {
+        let software = rest
+            .split_once('-')
+            .map(|(_, value)| value.split_whitespace().next().unwrap_or_default());
+        let (product, version) = software
+            .and_then(|value| value.split_once('_'))
+            .map(|(prod, ver)| (Some(prod.to_owned()), Some(ver.to_owned())))
+            .unwrap_or((software.filter(|v| !v.is_empty()).map(str::to_owned), None));
+        return (Some("ssh".to_owned()), product, version, 90);
+    }
+
+    if first_line.starts_with("HTTP/1.") || first_line.starts_with("HTTP/2") {
+        let server_header = text.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("server")
+                .then(|| sanitize_banner(value))
+                .filter(|value| !value.is_empty())
+        });
+        let (product, version) = server_header
+            .as_deref()
+            .and_then(|server| {
+                let first_token = server.split_whitespace().next()?;
+                if let Some((prod, ver)) = first_token.split_once('/') {
+                    Some((Some(prod.to_owned()), Some(ver.to_owned())))
+                } else {
+                    Some((Some(first_token.to_owned()), None))
+                }
+            })
+            .unwrap_or((None, None));
+        return (Some("http".to_owned()), product, version, 85);
+    }
+
+    let upper = first_line.to_ascii_uppercase();
+    if upper.starts_with("220 ") && upper.contains("FTP") {
+        return (Some("ftp".to_owned()), None, None, 80);
+    }
+    if upper.starts_with("220 ") && (upper.contains("SMTP") || upper.contains("ESMTP")) {
+        return (Some("smtp".to_owned()), None, None, 80);
+    }
+    if upper.starts_with("+OK") {
+        return (Some("pop3".to_owned()), None, None, 75);
+    }
+    if upper.starts_with("* OK") {
+        return (Some("imap".to_owned()), None, None, 75);
+    }
+    if upper.starts_with("+PONG") {
+        return (Some("redis".to_owned()), None, None, 70);
+    }
+    if upper.starts_with("-ERR") {
+        return (Some("redis".to_owned()), None, None, 55);
+    }
+
+    (Some(sanitize_banner(&text)), None, None, 40)
 }
 
 /// Errors raised by OS fingerprinting.
@@ -630,41 +849,118 @@ pub enum VulnError {
     NonLoopbackTarget,
 }
 
-/// Run a defensive vulnerability assessment on one loopback target.
+/// Run a defensive heuristic assessment on one loopback target by probing
+/// [`ASSESSMENT_PORTS`] and reporting findings only for ports observed open.
 ///
-/// This produces findings based only on local observation (open ports, local
-/// platform). It does not perform active exploitation or remote scanning.
+/// This does not perform exploitation, remote scanning, or CVE lookups.
 pub async fn assess_vulnerabilities(target: IpAddr) -> Result<Vec<VulnFinding>, VulnError> {
     if !target.is_loopback() {
         return Err(VulnError::NonLoopbackTarget);
     }
 
-    let findings = vec![
-        VulnFinding {
-            target,
-            port: Some(22),
-            id: "ROOT-SSH-001".to_owned(),
-            title: "SSH service may accept password authentication".to_owned(),
-            severity: VulnStatus::Info,
-            description: "Le service SSH sur la boucle locale peut accepter l'authentification par mot de passe."
-                .to_owned(),
-            remediation: Some(
-                "Préférer l'authentification par clé publique et désauthentifier les mots de passe."
-                    .to_owned(),
-            ),
-        },
-        VulnFinding {
-            target,
-            port: Some(80),
-            id: "ROOT-HTTP-001".to_owned(),
-            title: "HTTP service détecté sur la boucle locale".to_owned(),
-            severity: VulnStatus::Info,
-            description: "Un service HTTP écoute sur le port 80 de la boucle locale.".to_owned(),
-            remediation: Some(
-                "Vérifier que ce service est intentionnel et correctement configuré.".to_owned(),
-            ),
-        },
-    ];
+    let mut workers = JoinSet::new();
+    for &port in ASSESSMENT_PORTS {
+        spawn_probe(&mut workers, target, port, ASSESSMENT_TIMEOUT);
+    }
+
+    let mut open_ports = Vec::new();
+    while let Some(joined) = workers.join_next().await {
+        if let Ok(result) = joined
+            && result.status == PortStatus::Open
+        {
+            open_ports.push(result.port);
+        }
+    }
+
+    assess_vulnerabilities_for_ports(target, &open_ports)
+}
+
+/// Produce defensive heuristic findings exclusively for the ports actually
+/// observed as `Open` on a loopback target.
+pub fn assess_vulnerabilities_for_ports(
+    target: IpAddr,
+    open_ports: &[u16],
+) -> Result<Vec<VulnFinding>, VulnError> {
+    if !target.is_loopback() {
+        return Err(VulnError::NonLoopbackTarget);
+    }
+
+    let unique_ports: BTreeSet<u16> = open_ports.iter().copied().collect();
+    let mut findings = Vec::new();
+
+    for port in unique_ports {
+        let finding = match port {
+            21 => Some((
+                "ROOT-FTP-001",
+                "Service FTP en clair observé",
+                VulnStatus::Low,
+                "Le port 21 (FTP) est ouvert sur la boucle locale ; ce protocole transmet identifiants et données sans chiffrement.",
+                "Remplacer FTP par SFTP/FTPS ou restreindre l'écoute si ce service est nécessaire.",
+            )),
+            22 => Some((
+                "ROOT-SSH-001",
+                "Service SSH observé — vérifier le durcissement",
+                VulnStatus::Info,
+                "Le port 22 (SSH) est ouvert sur la boucle locale ; vérifiez la politique d'authentification.",
+                "Privilégier l'authentification par clé publique et désactiver l'authentification par mot de passe si possible.",
+            )),
+            23 => Some((
+                "ROOT-TELNET-001",
+                "Service Telnet en clair observé",
+                VulnStatus::Medium,
+                "Le port 23 (Telnet) est ouvert sur la boucle locale ; Telnet n'assure aucun chiffrement.",
+                "Désactiver Telnet et utiliser SSH.",
+            )),
+            80 => Some((
+                "ROOT-HTTP-001",
+                "Service HTTP en clair observé",
+                VulnStatus::Info,
+                "Le port 80 (HTTP) est ouvert sur la boucle locale sans chiffrement TLS.",
+                "Vérifier que ce service est intentionnel et activer TLS s'il est exposé au-delà du loopback.",
+            )),
+            445 => Some((
+                "ROOT-SMB-001",
+                "Service SMB observé",
+                VulnStatus::Low,
+                "Le port 445 (SMB) est ouvert sur la boucle locale.",
+                "Vérifier les règles de pare-feu et désactiver les partages inutilisés.",
+            )),
+            3306 => Some((
+                "ROOT-MYSQL-001",
+                "Port MySQL/MariaDB observé",
+                VulnStatus::Info,
+                "Le port 3306 (MySQL/MariaDB) est ouvert sur la boucle locale.",
+                "Confirmer la restriction d'écoute au loopback et l'usage d'identifiants forts.",
+            )),
+            5432 => Some((
+                "ROOT-PG-001",
+                "Port PostgreSQL observé",
+                VulnStatus::Info,
+                "Le port 5432 (PostgreSQL) est ouvert sur la boucle locale.",
+                "Vérifier listen_addresses et les règles pg_hba.conf.",
+            )),
+            6379 => Some((
+                "ROOT-REDIS-001",
+                "Port Redis observé",
+                VulnStatus::Low,
+                "Le port 6379 (Redis) est ouvert sur la boucle locale.",
+                "Confirmer protected-mode, la liaison au loopback et l'authentification par ACL.",
+            )),
+            _ => None,
+        };
+
+        if let Some((id, title, severity, description, remediation)) = finding {
+            findings.push(VulnFinding {
+                target,
+                port: Some(port),
+                id: id.to_owned(),
+                title: title.to_owned(),
+                severity,
+                description: description.to_owned(),
+                remediation: Some(remediation.to_owned()),
+            });
+        }
+    }
 
     Ok(findings)
 }
@@ -761,5 +1057,123 @@ mod tests {
         .unwrap();
         assert!(report.cancelled);
         assert!(report.results.is_empty());
+    }
+
+    #[test]
+    fn classifies_udp_errors_correctly() {
+        assert_eq!(
+            classify_udp_io_error(&io::Error::from(io::ErrorKind::ConnectionRefused)),
+            UdpStatus::Closed
+        );
+        assert_eq!(
+            classify_udp_io_error(&io::Error::from(io::ErrorKind::ConnectionReset)),
+            UdpStatus::Closed
+        );
+        assert_eq!(
+            classify_udp_io_error(&io::Error::from(io::ErrorKind::PermissionDenied)),
+            UdpStatus::OpenOrFiltered
+        );
+    }
+
+    #[tokio::test]
+    async fn udp_scan_identifies_responding_loopback_socket_as_open() {
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        let responder = tokio::spawn(async move {
+            let mut buf = [0u8; 64];
+            if let Ok((_, peer)) = server.recv_from(&mut buf).await {
+                let _ = server.send_to(b"ok", peer).await;
+            }
+        });
+
+        let report = scan_udp_ports("127.0.0.1".parse().unwrap(), vec![port], 800, 1)
+            .await
+            .unwrap();
+        assert_eq!(report.results.len(), 1);
+        assert_eq!(report.results[0].status, UdpStatus::Open);
+        responder.await.unwrap();
+    }
+
+    #[test]
+    fn validates_udp_plan_bounds() {
+        assert_eq!(
+            validate_udp_plan("192.0.2.1".parse().unwrap(), &[53], 500, 1),
+            Err(UdpScanError::NonLoopbackTarget)
+        );
+        assert_eq!(
+            validate_udp_plan("127.0.0.1".parse().unwrap(), &[53, 53], 500, 1),
+            Err(UdpScanError::DuplicatePorts)
+        );
+        assert_eq!(
+            validate_udp_plan("::1".parse().unwrap(), &[53], 500, 1),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn sanitizes_and_parses_service_banners() {
+        let sanitized = sanitize_banner("SSH-2.0-\x1b[31mOpenSSH_9.6\x1b[0m\r\n");
+        assert_eq!(sanitized, "SSH-2.0-OpenSSH_9.6");
+
+        let (service, product, version, confidence) =
+            parse_service_banner(b"SSH-2.0-OpenSSH_9.6p1 Ubuntu\r\n");
+        assert_eq!(service.as_deref(), Some("ssh"));
+        assert_eq!(product.as_deref(), Some("OpenSSH"));
+        assert_eq!(version.as_deref(), Some("9.6p1"));
+        assert_eq!(confidence, 90);
+
+        let (service, product, version, confidence) =
+            parse_service_banner(b"HTTP/1.1 200 OK\r\nServer: nginx/1.24.0\r\nDate: Tue\r\n\r\n");
+        assert_eq!(service.as_deref(), Some("http"));
+        assert_eq!(product.as_deref(), Some("nginx"));
+        assert_eq!(version.as_deref(), Some("1.24.0"));
+        assert_eq!(confidence, 85);
+    }
+
+    #[tokio::test]
+    async fn detects_greeting_banner_without_sending_early_probe() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket.write_all(b"SSH-2.0-OpenSSH_9.5\r\n").await.unwrap();
+        });
+
+        let detection = detect_service("127.0.0.1".parse().unwrap(), port)
+            .await
+            .unwrap();
+        assert_eq!(detection.service.as_deref(), Some("ssh"));
+        assert_eq!(detection.product.as_deref(), Some("OpenSSH"));
+        assert_eq!(detection.version.as_deref(), Some("9.5"));
+        server.await.unwrap();
+    }
+
+    #[test]
+    fn assessment_reports_only_observed_open_ports() {
+        let loopback: IpAddr = "127.0.0.1".parse().unwrap();
+        assert!(
+            assess_vulnerabilities_for_ports(loopback, &[])
+                .unwrap()
+                .is_empty()
+        );
+
+        let findings = assess_vulnerabilities_for_ports(loopback, &[23, 80, 23]).unwrap();
+        let ids: Vec<&str> = findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids, vec!["ROOT-TELNET-001", "ROOT-HTTP-001"]);
+        assert!(assess_vulnerabilities_for_ports("192.0.2.1".parse().unwrap(), &[80]).is_err());
+    }
+
+    #[tokio::test]
+    async fn discovery_marks_non_loopback_uncertain_and_validates_timeout() {
+        assert_eq!(
+            discover_hosts(Some(vec!["127.0.0.1".parse().unwrap()]), 0).await,
+            Err(DiscoveryError::InvalidTimeout)
+        );
+
+        let hosts = discover_hosts(Some(vec!["192.0.2.1".parse().unwrap()]), 200)
+            .await
+            .unwrap();
+        assert_eq!(hosts.len(), 1);
+        assert_eq!(hosts[0].availability, HostAvailability::Uncertain);
     }
 }

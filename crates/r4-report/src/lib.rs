@@ -163,7 +163,10 @@ fn render_html(scan: &ScanRecord) -> String {
          <h1>Rapport d'observations TCP</h1>\
          <dl><dt>Scan</dt><dd><code>{}</code></dd>\
          <dt>Cible</dt><dd>{}</dd><dt>Profil</dt><dd>{:?}</dd>\
-         <dt>État</dt><dd>{:?}</dd><dt>Durée</dt><dd>{} ms</dd>\
+         <dt>État</dt><dd>{:?}</dd><dt>Annulé</dt><dd>{}</dd>\
+         <dt>Durée</dt><dd>{} ms</dd>\
+         <dt>Timeout</dt><dd>{} ms</dd>\
+         <dt>Concurrence maximale</dt><dd>{}</dd>\
          <dt>Ports sélectionnés</dt><dd>{}</dd>\
          <dt>Début (Unix ms)</dt><dd>{}</dd><dt>Fin (Unix ms)</dt><dd>{}</dd></dl>\
          <table><thead><tr><th>Cible</th><th>Port TCP</th><th>Observation</th><th>Durée</th>\
@@ -175,7 +178,10 @@ fn render_html(scan: &ScanRecord) -> String {
         escape_html(&scan.target.to_string()),
         scan.profile,
         scan.state,
+        if scan.cancelled { "oui" } else { "non" },
         scan.elapsed_ms,
+        scan.timeout_ms,
+        scan.max_concurrency,
         selected_ports,
         scan.started_at_unix_ms,
         scan.finished_at_unix_ms,
@@ -239,6 +245,9 @@ mod tests {
         let html = render(&scan, ReportFormat::Html).unwrap();
         assert!(html.contains("<!doctype html>"));
         assert!(html.contains("<td>8080</td>"));
+        assert!(html.contains("<dt>Timeout</dt><dd>500 ms</dd>"));
+        assert!(html.contains("<dt>Concurrence maximale</dt><dd>2</dd>"));
+        assert!(html.contains("<dt>Annulé</dt><dd>non</dd>"));
         assert_eq!(
             escape_html("<script x='&'>"),
             "&lt;script x=&#39;&amp;&#39;&gt;"
