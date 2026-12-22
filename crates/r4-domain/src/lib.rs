@@ -72,6 +72,87 @@ pub struct PortResult {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Classification of one UDP port observation.
+pub enum UdpStatus {
+    OpenOrFiltered,
+    Closed,
+    TimedOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Normalized UDP port observation.
+pub struct UdpResult {
+    /// Address that was tested.
+    pub target: IpAddr,
+    /// UDP destination port.
+    pub port: u16,
+    /// Interpretation of the probe outcome.
+    pub status: UdpStatus,
+    /// Time spent on this probe attempt.
+    pub elapsed_ms: u64,
+}
+
+/// Detected service on one TCP port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceDetection {
+    /// Host IP address.
+    pub target: IpAddr,
+    /// TCP port where the service was detected.
+    pub port: u16,
+    /// Observed service name (best-effort).
+    pub service: Option<String>,
+    /// Observed product, if any.
+    pub product: Option<String>,
+    /// Observed version, if any.
+    pub version: Option<String>,
+    /// Confidence in the detection (0-100).
+    pub confidence: u8,
+}
+
+/// OS fingerprinting result for one host.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OsFingerprint {
+    /// Target host IP address.
+    pub target: IpAddr,
+    /// Best-guess operating system family.
+    pub os_family: Option<String>,
+    /// Best-guess OS generation/version hint.
+    pub os_generation: Option<String>,
+    /// Confidence in the fingerprint (0-100).
+    pub confidence: u8,
+}
+
+/// Severity of one vulnerability finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum VulnStatus {
+    None,
+    Info,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+/// One vulnerability finding produced by defensive assessment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VulnFinding {
+    /// Host IP address where the finding applies.
+    pub target: IpAddr,
+    /// Port where the finding applies, if port-specific.
+    pub port: Option<u16>,
+    /// Finding identifier.
+    pub id: String,
+    /// Human-readable title.
+    pub title: String,
+    /// Severity of the finding.
+    pub severity: VulnStatus,
+    /// Short description.
+    pub description: String,
+    /// Recommended remediation, if any.
+    pub remediation: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 /// User-facing port-selection preset.
 pub enum ScanProfile {
     Quick,
@@ -332,5 +413,34 @@ mod tests {
         assert_eq!(parse_ports("0"), Err(PortSelectionError::Zero));
         assert_eq!(parse_ports("1-65535"), Err(PortSelectionError::TooMany));
         assert!(parse_ports("80,,443").is_err());
+    }
+
+    #[test]
+    fn hosts_are_observed_with_availability() {
+        let host = HostResult {
+            ip: "127.0.0.1".parse().unwrap(),
+            hostname: Some("localhost".to_owned()),
+            mac: None,
+            availability: HostAvailability::Available,
+        };
+        assert_eq!(host.ip.is_loopback(), true);
+        assert_eq!(host.hostname.as_deref(), Some("localhost"));
+        assert_eq!(host.availability, HostAvailability::Available);
+    }
+
+    #[test]
+    fn discovery_methods_classify_observation_source() {
+        let interface_method = DiscoveryMethod::InterfaceEnumeration;
+        let tcp_method = DiscoveryMethod::TcpConnect;
+        assert_ne!(interface_method, tcp_method);
+    }
+
+    #[test]
+    fn vuln_statuses_are_distinct() {
+        assert_ne!(VulnStatus::None, VulnStatus::Info);
+        assert_ne!(VulnStatus::Info, VulnStatus::Low);
+        assert_ne!(VulnStatus::Low, VulnStatus::Medium);
+        assert_ne!(VulnStatus::Medium, VulnStatus::High);
+        assert_ne!(VulnStatus::High, VulnStatus::Critical);
     }
 }

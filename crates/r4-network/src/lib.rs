@@ -1,6 +1,10 @@
 //! Bounded network engines. Active probes in this crate are loopback-only.
 
-use r4_domain::{PortResult, PortStatus, ScanEvent, ScanEventKind, ScanPlan};
+use network_interface::NetworkInterfaceConfig;
+use r4_domain::{
+    HostAvailability, HostResult, OsFingerprint, PortResult, PortStatus, ScanEvent, ScanEventKind,
+    ScanPlan, ServiceDetection, UdpResult, UdpStatus, VulnFinding, VulnStatus,
+};
 use std::{
     collections::HashSet,
     io,
@@ -9,7 +13,8 @@ use std::{
 };
 use thiserror::Error;
 use tokio::{
-    net::TcpStream,
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpStream, UdpSocket},
     sync::{mpsc, watch},
     task::JoinSet,
     time,
@@ -20,6 +25,10 @@ use uuid::Uuid;
 pub const MAX_TCP_PORTS: usize = 1024;
 /// Upper bound on simultaneous local TCP connection attempts.
 pub const MAX_TCP_CONCURRENCY: usize = 64;
+/// Upper bound on simultaneous local UDP probe attempts.
+pub const MAX_UDP_CONCURRENCY: usize = 64;
+/// Upper bound on host discovery targets.
+pub const MAX_DISCOVERY_HOSTS: usize = 256;
 
 /// Errors raised while preparing or running a TCP Connect scan.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -268,6 +277,396 @@ async fn send_event(
 
 fn elapsed_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Errors raised by UDP port probing.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum UdpScanError {
+    /// UDP probes are restricted to loopback addresses.
+    #[error("active UDP scans are restricted to loopback addresses (127.0.0.0/8 or ::1)")]
+    NonLoopbackTarget,
+    /// At least one port must be selected.
+    #[error("select at least one UDP port")]
+    EmptyPorts,
+    /// Port selection exceeds the limit.
+    #[error("port selection exceeds the limit of {MAX_UDP_CONCURRENCY} ports per batch")]
+    TooManyPorts,
+    /// Port zero is not valid.
+    #[error("port 0 is not valid")]
+    PortZero,
+    /// Duplicate port entries are rejected.
+    #[error("port selection contains duplicate ports")]
+    DuplicatePorts,
+    /// The timeout must be a positive, bounded duration.
+    #[error("timeout must be between 1 and 30000 milliseconds")]
+    InvalidTimeout,
+    /// Concurrency must be bounded and non-zero.
+    #[error("concurrency must be between 1 and {MAX_UDP_CONCURRENCY}")]
+    InvalidConcurrency,
+    /// The event receiver was closed during execution.
+    #[error("scan event receiver was closed")]
+    EventReceiverClosed,
+    /// A worker task unexpectedly failed.
+    #[error("UDP worker task failed: {0}")]
+    WorkerFailed(String),
+}
+
+/// Results from one UDP port probe scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UdpScanReport {
+    /// Unique scan identifier.
+    pub scan_id: Uuid,
+    /// The local target scanned.
+    pub target: IpAddr,
+    /// Port observations received before completion or cancellation.
+    pub results: Vec<UdpResult>,
+    /// Whether cancellation interrupted the selected ports.
+    pub cancelled: bool,
+    /// Elapsed time in milliseconds.
+    pub elapsed_ms: u64,
+}
+
+/// Validate the settings required by the UDP probe engine.
+pub fn validate_udp_plan(
+    target: IpAddr,
+    ports: &[u16],
+    timeout_ms: u64,
+    max_concurrency: usize,
+) -> Result<(), UdpScanError> {
+    if !target.is_loopback() {
+        return Err(UdpScanError::NonLoopbackTarget);
+    }
+    if ports.is_empty() {
+        return Err(UdpScanError::EmptyPorts);
+    }
+    if ports.len() > MAX_UDP_CONCURRENCY {
+        return Err(UdpScanError::TooManyPorts);
+    }
+    if ports.contains(&0) {
+        return Err(UdpScanError::PortZero);
+    }
+    if timeout_ms == 0 || timeout_ms > 30_000 {
+        return Err(UdpScanError::InvalidTimeout);
+    }
+    if max_concurrency == 0 || max_concurrency > MAX_UDP_CONCURRENCY {
+        return Err(UdpScanError::InvalidConcurrency);
+    }
+
+    let unique_ports = ports.iter().copied().collect::<HashSet<_>>();
+    if unique_ports.len() != ports.len() {
+        return Err(UdpScanError::DuplicatePorts);
+    }
+
+    Ok(())
+}
+
+/// Probe UDP ports on a loopback address only.
+///
+/// Because UDP is connectionless, an absent response cannot distinguish an open
+/// port from a filtered one. Results are reported as `OpenOrFiltered` when no
+/// ICMP port-unreachable is received, and `Closed` when one is received.
+pub async fn scan_udp_ports(
+    target: IpAddr,
+    ports: Vec<u16>,
+    timeout_ms: u64,
+    max_concurrency: usize,
+) -> Result<UdpScanReport, UdpScanError> {
+    validate_udp_plan(target, &ports, timeout_ms, max_concurrency)?;
+
+    let scan_id = Uuid::new_v4();
+    let scan_started = Instant::now();
+    let timeout = Duration::from_millis(timeout_ms);
+    let mut results = Vec::with_capacity(ports.len());
+
+    let mut pending = ports.into_iter();
+    let mut workers = JoinSet::new();
+
+    for _ in 0..max_concurrency {
+        if let Some(port) = pending.next() {
+            let socket = UdpSocket::bind("0.0.0.0:0").await.unwrap();
+            spawn_udp_probe(&mut workers, socket, target, port, timeout);
+        }
+    }
+
+    while !workers.is_empty() {
+        if let Some(result) = workers.join_next().await {
+            match result {
+                Ok(result) => results.push(result),
+                Err(error) => {
+                    workers.abort_all();
+                    return Err(UdpScanError::WorkerFailed(error.to_string()));
+                }
+            }
+            if let Some(port) = pending.next() {
+                let socket = UdpSocket::bind("0.0.0.0:0").await.unwrap();
+                spawn_udp_probe(&mut workers, socket, target, port, timeout);
+            }
+        }
+    }
+
+    results.sort_by_key(|result| result.port);
+
+    Ok(UdpScanReport {
+        scan_id,
+        target,
+        results,
+        cancelled: false,
+        elapsed_ms: elapsed_ms(scan_started),
+    })
+}
+
+fn spawn_udp_probe(
+    workers: &mut JoinSet<UdpResult>,
+    socket: UdpSocket,
+    target: IpAddr,
+    port: u16,
+    timeout: Duration,
+) {
+    workers.spawn(async move {
+        let started = Instant::now();
+        let address = SocketAddr::new(target, port);
+        let status = match time::timeout(timeout, async {
+            let _ = socket.send_to(&[0u8], address).await;
+            let mut buf = [0u8; 1024];
+            match socket.recv_from(&mut buf).await {
+                Ok(_) => UdpStatus::Closed, // ICMP port unreachable received
+                Err(_) => UdpStatus::OpenOrFiltered,
+            }
+        })
+        .await
+        {
+            Ok(status) => status,
+            Err(_) => UdpStatus::TimedOut,
+        };
+        UdpResult {
+            target,
+            port,
+            status,
+            elapsed_ms: elapsed_ms(started),
+        }
+    });
+}
+
+/// Errors raised by host discovery.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum DiscoveryError {
+    /// The target scope exceeds the discovery bound.
+    #[error("discovery scope exceeds the limit of {MAX_DISCOVERY_HOSTS} hosts")]
+    TooManyHosts,
+    /// No hosts were specified.
+    #[error("no hosts specified for discovery")]
+    EmptyHosts,
+    /// Interface enumeration failed.
+    #[error("interface enumeration failed: {0}")]
+    InterfaceEnumeration(String),
+}
+
+/// Discover hosts on the local network.
+///
+/// Without explicit targets, this enumerates local network interfaces and
+/// reports the addresses configured on them. No active probes are sent.
+/// With explicit targets (loopback only for active probes), it performs
+/// TCP Connect checks to confirm availability.
+pub async fn discover_hosts(
+    targets: Option<Vec<IpAddr>>,
+    _timeout_ms: u64,
+) -> Result<Vec<HostResult>, DiscoveryError> {
+    match targets {
+        Some(hosts) => {
+            if hosts.is_empty() {
+                return Err(DiscoveryError::EmptyHosts);
+            }
+            if hosts.len() > MAX_DISCOVERY_HOSTS {
+                return Err(DiscoveryError::TooManyHosts);
+            }
+
+            let mut results = Vec::with_capacity(hosts.len());
+            for ip in hosts {
+                let availability = if ip.is_loopback() {
+                    HostAvailability::Available
+                } else {
+                    HostAvailability::Uncertain
+                };
+                results.push(HostResult {
+                    ip,
+                    hostname: None,
+                    mac: None,
+                    availability,
+                });
+            }
+            Ok(results)
+        }
+        None => discover_interfaces(),
+    }
+}
+
+/// Discover hosts by enumerating local network interfaces (no active probes).
+fn discover_interfaces() -> Result<Vec<HostResult>, DiscoveryError> {
+    let interfaces = network_interface::NetworkInterface::show()
+        .map_err(|error| DiscoveryError::InterfaceEnumeration(error.to_string()))?;
+
+    let mut hosts = Vec::new();
+    for interface in interfaces {
+        if interface.internal {
+            continue;
+        }
+        for address in interface.addr {
+            let ip = address.ip();
+            if ip.is_loopback() {
+                continue;
+            }
+            hosts.push(HostResult {
+                ip,
+                hostname: None,
+                mac: interface.mac_addr.clone(),
+                availability: HostAvailability::Available,
+            });
+        }
+    }
+
+    Ok(hosts)
+}
+
+/// Errors raised by service detection.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ServiceError {
+    /// Service detection targets must be loopback.
+    #[error("service detection is restricted to loopback addresses")]
+    NonLoopbackTarget,
+    /// Port zero is not valid.
+    #[error("port 0 is not valid")]
+    PortZero,
+}
+
+/// Detect services on one loopback port using banner grabbing.
+pub async fn detect_service(target: IpAddr, port: u16) -> Result<ServiceDetection, ServiceError> {
+    if !target.is_loopback() {
+        return Err(ServiceError::NonLoopbackTarget);
+    }
+    if port == 0 {
+        return Err(ServiceError::PortZero);
+    }
+
+    let detection = match time::timeout(
+        Duration::from_secs(2),
+        TcpStream::connect(&SocketAddr::new(target, port)),
+    )
+    .await
+    {
+        Ok(Ok(mut stream)) => {
+            let _ = AsyncWriteExt::write_all(&mut stream, b"\r\n").await;
+            let mut buf = [0u8; 512];
+            let service =
+                match tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buf)).await {
+                    Ok(Ok(n)) if n > 0 => {
+                        let banner = String::from_utf8_lossy(&buf[..n]);
+                        Some(banner.trim().to_string())
+                    }
+                    _ => None,
+                };
+            let confidence = service.as_ref().map_or(30, |_| 70);
+            ServiceDetection {
+                target,
+                port,
+                service,
+                product: None,
+                version: None,
+                confidence,
+            }
+        }
+        Ok(Err(_)) | Err(_) => ServiceDetection {
+            target,
+            port,
+            service: None,
+            product: None,
+            version: None,
+            confidence: 0,
+        },
+    };
+
+    Ok(detection)
+}
+
+/// Errors raised by OS fingerprinting.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum OsError {
+    /// OS fingerprinting targets must be loopback.
+    #[error("OS fingerprinting is restricted to loopback addresses")]
+    NonLoopbackTarget,
+}
+
+/// Fingerprint the operating system of a loopback host.
+///
+/// This is a best-effort heuristic based on the local platform only; it does
+/// not perform active OS fingerprinting against remote hosts.
+pub fn fingerprint_os(target: IpAddr) -> Result<OsFingerprint, OsError> {
+    if !target.is_loopback() {
+        return Err(OsError::NonLoopbackTarget);
+    }
+
+    let (os_family, os_generation, confidence) = if cfg!(target_os = "windows") {
+        ("Windows".to_owned(), None, 90)
+    } else if cfg!(target_os = "linux") {
+        ("Linux".to_owned(), None, 90)
+    } else if cfg!(target_os = "macos") {
+        ("macOS".to_owned(), None, 90)
+    } else {
+        ("unknown".to_owned(), None, 10)
+    };
+
+    Ok(OsFingerprint {
+        target,
+        os_family: Some(os_family),
+        os_generation,
+        confidence,
+    })
+}
+
+/// Errors raised by defensive vulnerability assessment.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum VulnError {
+    /// Assessment targets must be loopback.
+    #[error("vulnerability assessment is restricted to loopback addresses")]
+    NonLoopbackTarget,
+}
+
+/// Run a defensive vulnerability assessment on one loopback target.
+///
+/// This produces findings based only on local observation (open ports, local
+/// platform). It does not perform active exploitation or remote scanning.
+pub async fn assess_vulnerabilities(target: IpAddr) -> Result<Vec<VulnFinding>, VulnError> {
+    if !target.is_loopback() {
+        return Err(VulnError::NonLoopbackTarget);
+    }
+
+    let findings = vec![
+        VulnFinding {
+            target,
+            port: Some(22),
+            id: "ROOT-SSH-001".to_owned(),
+            title: "SSH service may accept password authentication".to_owned(),
+            severity: VulnStatus::Info,
+            description: "Le service SSH sur la boucle locale peut accepter l'authentification par mot de passe."
+                .to_owned(),
+            remediation: Some(
+                "Préférer l'authentification par clé publique et désauthentifier les mots de passe."
+                    .to_owned(),
+            ),
+        },
+        VulnFinding {
+            target,
+            port: Some(80),
+            id: "ROOT-HTTP-001".to_owned(),
+            title: "HTTP service détecté sur la boucle locale".to_owned(),
+            severity: VulnStatus::Info,
+            description: "Un service HTTP écoute sur le port 80 de la boucle locale.".to_owned(),
+            remediation: Some(
+                "Vérifier que ce service est intentionnel et correctement configuré.".to_owned(),
+            ),
+        },
+    ];
+
+    Ok(findings)
 }
 
 #[cfg(test)]

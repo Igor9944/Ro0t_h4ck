@@ -26,9 +26,12 @@ impl Cli {
 pub enum Commands {
     /// Afficher les capacités réellement vérifiées
     Doctor,
-    /// Lister les interfaces locales ou sonder des ports de localhost
+    /// Lister les interfaces locales, découvrir des hôtes ou sonder des ports UDP
     Discover {
-        /// Cible IPv4/IPv6 loopback uniquement; sans cible, liste les interfaces
+        /// Mode de découverte : interfaces, hôtes ou udp
+        #[arg(long, value_enum, default_value_t = DiscoverKind::Interfaces)]
+        kind: DiscoverKind,
+        /// Cible IP/CIDR (loopback uniquement pour les sondes actives)
         #[arg(long)]
         target: Option<IpAddr>,
         /// Ports à vérifier sur la cible loopback
@@ -62,6 +65,21 @@ pub enum Commands {
         #[arg(long)]
         yes: bool,
     },
+    /// Analyser un scan existant et produire des conclusions
+    Analyze {
+        /// Identifiant du scan à analyser
+        #[arg(long)]
+        scan: Uuid,
+    },
+    /// Évaluer la posture défensive d'une cible (non implémenté)
+    Assess {
+        /// Cible IP/CIDR à évaluer
+        #[arg(long)]
+        target: IpAddr,
+        /// Confirmer explicitement le plan affiché
+        #[arg(long)]
+        yes: bool,
+    },
     /// Afficher les derniers scans enregistrés
     History {
         /// Nombre maximal de scans à afficher (maximum 1000)
@@ -89,12 +107,43 @@ pub enum Commands {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Gérer la configuration persistante (non implémentée)
+    Config {
+        /// Clé de configuration à lire ou définir
+        #[arg(long)]
+        key: Option<String>,
+        /// Valeur à définir pour la clé
+        #[arg(long)]
+        value: Option<String>,
+    },
+    /// Briefing, explication, statut ou configuration IA (NVIDIA optionnelle)
+    Ai {
+        /// Action IA : briefing, explain, status ou config
+        #[arg(long, value_enum)]
+        action: AiAction,
+        /// Cible ou identifiant pour l'action
+        #[arg(long)]
+        target: Option<String>,
+    },
     /// Afficher les paramètres (configuration non implémentée)
     Settings,
     /// Ouvrir l'interface terminal (TUI non implémentée)
     Tui,
     /// Vérifier la dernière version npm disponible
     Update,
+}
+
+/// Actions disponibles via la commande `ai`.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
+pub enum AiAction {
+    /// Générer un briefing de sécurité sur un scan ou une cible
+    Briefing,
+    /// Expliquer un résultat de scan ou une vulnérabilité
+    Explain,
+    /// Afficher le statut de l'intégration IA
+    Status,
+    /// Configurer l'intégration IA (non implémenté)
+    Config,
 }
 
 /// Scan families exposed by the CLI.
@@ -110,6 +159,21 @@ pub enum ScanKind {
     Vulnerabilities,
     /// Complete audit (not implemented).
     Complete,
+    /// UDP port probe (not implemented).
+    Udp,
+    /// Host discovery on a subnet (not implemented).
+    Hosts,
+}
+
+/// Network discovery modes exposed by the CLI.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
+pub enum DiscoverKind {
+    /// List local interfaces without probing.
+    Interfaces,
+    /// Active host discovery on a subnet (not implemented).
+    Hosts,
+    /// UDP port probe on loopback (not implemented).
+    Udp,
 }
 
 /// User-facing port-selection presets.

@@ -1,8 +1,12 @@
 use anyhow::{Context, bail};
 use clap::{CommandFactory, Parser};
-use r4_cli::{Cli, Commands, ProfileArg, ReportFormatArg, ScanKind};
+use r4_cli::{AiAction, Cli, Commands, DiscoverKind, ProfileArg, ReportFormatArg, ScanKind};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
 use r4_domain::{ScanEvent, ScanEventKind, ScanPlan, ScanProfile, parse_ports};
+use r4_network::{
+    assess_vulnerabilities, detect_service, discover_hosts, fingerprint_os, scan_udp_ports,
+    validate_udp_plan,
+};
 use r4_platform::{
     CapabilityReport, CapabilityStatus, NetworkBackend, RuntimePlatform, list_interfaces,
 };
@@ -34,14 +38,33 @@ pub async fn run() -> anyhow::Result<()> {
 
     match Cli::parse().command {
         Commands::Doctor => doctor(),
-        Commands::Discover { target, ports, yes } => {
-            if let Some(target) = target {
-                let ports = parse_port_list(&ports)?;
-                run_tcp_scan(target, ports, ScanProfile::Custom, 800, 16, yes).await
-            } else {
-                print_interfaces()
+        Commands::Discover {
+            kind,
+            target,
+            ports,
+            yes: _,
+        } => match kind {
+            DiscoverKind::Interfaces => print_interfaces(),
+            DiscoverKind::Hosts => {
+                if let Some(target) = target {
+                    let hosts = discover_hosts(Some(vec![target]), 800).await?;
+                    for host in hosts {
+                        println!("{:?} — disponibilité : {:?}", host.ip, host.availability);
+                    }
+                    Ok(())
+                } else {
+                    bail!("discover --kind hosts nécessite --target")
+                }
             }
-        }
+            DiscoverKind::Udp => {
+                if let Some(target) = target {
+                    let ports = parse_port_list(&ports)?;
+                    run_udp_scan(target, ports, 800, 16).await
+                } else {
+                    bail!("discover --kind udp nécessite --target");
+                }
+            }
+        },
         Commands::Scan {
             target,
             kind,
@@ -50,12 +73,25 @@ pub async fn run() -> anyhow::Result<()> {
             timeout_ms,
             concurrency,
             yes,
-        } => {
-            if kind != ScanKind::Ports {
-                bail!("ce type de scan n'est pas implémenté; seul --kind ports est disponible");
+        } => match kind {
+            ScanKind::Ports => {
+                let (ports, profile) = select_ports(profile, ports.as_deref())?;
+                run_tcp_scan(target, ports, profile, timeout_ms, concurrency, yes).await
             }
-            let (ports, profile) = select_ports(profile, ports.as_deref())?;
-            run_tcp_scan(target, ports, profile, timeout_ms, concurrency, yes).await
+            ScanKind::Udp => {
+                let ports = parse_port_list(
+                    &ports.ok_or_else(|| anyhow::anyhow!("--ports requis pour --kind udp"))?,
+                )?;
+                run_udp_scan(target, ports, timeout_ms, concurrency).await
+            }
+            _ => bail!("ce type de scan n'est pas implémenté; utilisez --kind ports ou --kind udp"),
+        },
+        Commands::Analyze { scan } => analyze_scan(scan),
+        Commands::Assess { target, yes } => {
+            if !yes {
+                bail!("assess nécessite --yes pour confirmer l'évaluation défensive");
+            }
+            run_assess(target).await
         }
         Commands::History { last, compare } => match compare {
             Some(ids) if ids.len() == 2 => compare_scans(ids[0], ids[1]),
@@ -73,6 +109,37 @@ pub async fn run() -> anyhow::Result<()> {
             bail!("settings n'est pas disponible: la configuration TOML n'est pas implémentée")
         }
         Commands::Tui => bail!("TUI n'est pas encore implémentée"),
+        Commands::Config { key, value } => {
+            if let Some(key) = key {
+                if let Some(value) = value {
+                    bail!("définir une clé de configuration n'est pas implémenté: {key}={value}");
+                }
+                bail!("lecture d'une clé de configuration non implémentée: {key}");
+            }
+            bail!("aucune clé de configuration spécifiée; utilisez --key")
+        }
+        Commands::Ai { action, target } => match action {
+            AiAction::Briefing => {
+                if let Some(target) = target {
+                    bail!("briefing IA non implémenté pour la cible: {target}");
+                }
+                bail!("briefing IA non implémenté")
+            }
+            AiAction::Explain => {
+                if let Some(target) = target {
+                    bail!("explication IA non implémentée pour: {target}");
+                }
+                bail!("explication IA non implémentée")
+            }
+            AiAction::Status => {
+                println!("Intégration IA NVIDIA : non configurée.");
+                println!("Aucune clé API ni endpoint n'est définie.");
+                Ok(())
+            }
+            AiAction::Config => {
+                bail!("configuration IA non implémentée");
+            }
+        },
     }
 }
 
@@ -602,6 +669,86 @@ fn confirm_plan(plan: &ScanPlan, confirmed: bool) -> anyhow::Result<()> {
     ) {
         bail!("scan annulé avant son lancement");
     }
+    Ok(())
+}
+
+async fn run_udp_scan(
+    target: IpAddr,
+    ports: Vec<u16>,
+    timeout_ms: u64,
+    concurrency: usize,
+) -> anyhow::Result<()> {
+    validate_udp_plan(target, &ports, timeout_ms, concurrency).context("scan plan rejected")?;
+
+    println!();
+    println!("Scan UDP — cible {}", target);
+    println!(
+        "Ports : {}",
+        ports
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    println!("Timeout : {} ms", timeout_ms);
+
+    let report = scan_udp_ports(target, ports, timeout_ms, concurrency)
+        .await
+        .context("scan UDP engine failed")?;
+
+    for result in report.results {
+        println!(
+            "{}:{} {:?} ({} ms)",
+            result.target, result.port, result.status, result.elapsed_ms
+        );
+    }
+
+    Ok(())
+}
+
+fn analyze_scan(scan_id: Uuid) -> anyhow::Result<()> {
+    let (path, database) = open_database().context("unable to open scan database")?;
+    let scan = database
+        .get_scan(scan_id)?
+        .with_context(|| format!("scan {scan_id} not found in {}", path.display()))?;
+    println!("Analyse — {}", scan.target);
+    println!("Ports sélectionnés : {}", scan.selected_ports.len());
+    println!("Ports observés : {}", scan.ports.len());
+    Ok(())
+}
+
+async fn run_assess(target: IpAddr) -> anyhow::Result<()> {
+    let interfaces = list_interfaces().context("unable to enumerate interfaces")?;
+    println!("Évaluation défensive — {}", target);
+    println!("Interfaces locales énumérées : {}", interfaces.len());
+
+    let hosts = discover_hosts(Some(vec![target]), 800).await?;
+    println!("Hôtes découverts : {}", hosts.len());
+
+    let ports = vec![21u16, 22, 23, 25, 53, 80, 110, 135, 139, 443, 445];
+    for port in ports {
+        if let Ok(service) = detect_service(target, port).await
+            && service.confidence > 0
+        {
+            println!(
+                "{}:{} {:?} — service détecté",
+                target, port, service.service
+            );
+        }
+    }
+
+    let os = fingerprint_os(target)?;
+    println!("Empreinte OS : {:?}", os.os_family);
+
+    let vulns = assess_vulnerabilities(target).await?;
+    println!("Résultats vulnérabilité : {}", vulns.len());
+    for finding in vulns {
+        println!(
+            "  [{:?}] {} — {}",
+            finding.severity, finding.id, finding.description
+        );
+    }
+
     Ok(())
 }
 
