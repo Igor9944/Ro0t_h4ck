@@ -23,14 +23,14 @@ jobs:
       - name: Check out source (SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin
           git checkout ${{ github.sha }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -49,21 +49,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Check out source (SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin
           git checkout ${{ github.sha }}
 
       - name: Install stable Rust and quality components
-        run: |
+        run: |-
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -76,6 +81,14 @@ jobs:
 
       - name: Run tests
         run: cargo test --workspace
+
+      - name: Run npm tests
+        run: npm test
+        working-directory: npm/ro0t-cli
+
+      - name: Inspect npm package contents
+        run: npm pack --dry-run
+        working-directory: npm/ro0t-cli
 
       - name: Build release artifacts
         run: cargo build --workspace --release

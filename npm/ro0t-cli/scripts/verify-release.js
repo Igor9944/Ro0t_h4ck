@@ -8,9 +8,7 @@ const EXPECTED_PLATFORMS = {
   "windows-x64": "ro0t.exe",
   "windows-arm64": "ro0t.exe",
   "linux-x64": "ro0t",
-  "linux-arm64": "ro0t",
-  "macos-x64": "ro0t",
-  "macos-arm64": "ro0t"
+  "linux-arm64": "ro0t"
 };
 
 function verifyRelease(directory, version) {
@@ -22,7 +20,7 @@ function verifyRelease(directory, version) {
     throw new Error("Release manifest is invalid or does not match the requested version.");
   }
   if (manifest.assets.length !== Object.keys(EXPECTED_PLATFORMS).length) {
-    throw new Error("Release manifest must contain exactly the six supported native targets.");
+    throw new Error("Release manifest must contain exactly the four supported native targets.");
   }
 
   const seen = new Set();
