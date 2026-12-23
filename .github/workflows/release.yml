@@ -141,6 +141,16 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p ro0t_cli --bin ro0t --target ${{ matrix.target }}
 
+      - name: Diagnose build output
+        if: failure()
+        run: |
+          echo "=== Build directory listing ==="
+          ls -la "target/${{ matrix.target }}/release/" 2>/dev/null || echo "No release directory found"
+          echo "=== Target exists? ==="
+          test -d "target/${{ matrix.target }}" && echo "yes" || echo "no"
+          echo "=== Cargo metadata ==="
+          cargo metadata --format-version 1 --no-deps | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{const j=JSON.parse(d);console.log("Target dir:",j.target_directory)})' 2>/dev/null || echo "cargo metadata failed"
+
       - name: Test native npm installation
         if: ${{ matrix.run_native_tests }}
         env:
@@ -202,6 +212,20 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Verify all six archives are present
+        run: |
+          echo "=== Archives downloaded ==="
+          ls -la dist/
+          echo "=== Checking for all six platforms ==="
+          for platform in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-x64 macos-arm64; do
+            if [ ! -f "dist/ro0t-${platform}.tar.gz" ]; then
+              echo "ERROR: Missing archive for ${platform}"
+              exit 1
+            fi
+            echo "OK: ro0t-${platform}.tar.gz"
+          done
+          echo "All six archives present."
+
       - name: Create SHA-256 manifest
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -234,6 +258,7 @@ jobs:
               "dist/release-manifest.json",
               `${JSON.stringify({ schemaVersion: 1, version, assets }, null, 2)}\n`
             );
+            console.log("Manifest generated with", assets.length, "assets for version", version);
           '
 
       - name: Create draft release
@@ -247,3 +272,4 @@ jobs:
             --draft \
             --title "Ro0t $VERSION" \
             --notes "Automated build and native-target tests passed. Review these assets and publish this draft manually when ready."
+          echo "Draft release created with $(ls dist/ | wc -l) assets including release-manifest.json"

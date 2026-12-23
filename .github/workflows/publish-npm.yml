@@ -62,14 +62,34 @@ jobs:
           release_dir="$RUNNER_TEMP/ro0t-release"
           mkdir -p "$release_dir"
           gh release download "v$RELEASE_VERSION" --dir "$release_dir"
+          echo "=== Downloaded release assets ==="
+          ls -la "$release_dir"
           node scripts/verify-release.js "$release_dir" "$RELEASE_VERSION"
+          if [ ! -f "$release_dir/release-manifest.json" ]; then
+            echo "ERROR: release-manifest.json not found among release assets."
+            exit 1
+          fi
           cp "$release_dir/release-manifest.json" release-manifest.json
+          echo "=== release-manifest.json copied to package ==="
+          ls -la release-manifest.json
 
       - name: Test and inspect package
         run: |
           npm test
           npm pack --dry-run
         working-directory: npm/ro0t-cli
+
+      - name: Inspect tarball contents
+        working-directory: npm/ro0t-cli
+        run: |
+          tarball=$(npm pack --pack-destination /tmp/ro0t-pack-test 2>/dev/null | tail -n 1)
+          echo "=== Tarball contents ==="
+          tar -tzf "/tmp/ro0t-pack-test/$tarball"
+          if ! tar -tzf "/tmp/ro0t-pack-test/$tarball" | grep -qx "release-manifest.json"; then
+            echo "ERROR: release-manifest.json is missing from the npm tarball."
+            exit 1
+          fi
+          echo "OK: release-manifest.json is present in the npm tarball."
 
       - name: Publish with npm trusted publishing
         working-directory: npm/ro0t-cli
