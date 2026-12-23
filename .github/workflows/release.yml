@@ -67,6 +67,7 @@ jobs:
   build:
     name: Build and test ${{ matrix.platform }}
     needs: verify
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -150,6 +151,16 @@ jobs:
           test -d "target/${{ matrix.target }}" && echo "yes" || echo "no"
           echo "=== Cargo metadata ==="
           cargo metadata --format-version 1 --no-deps | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{const j=JSON.parse(d);console.log("Target dir:",j.target_directory)})' 2>/dev/null || echo "cargo metadata failed"
+
+      - name: Diagnose cancellation
+        if: cancelled()
+        run: |
+          echo "=== Job cancelled ==="
+          echo "Runner: ${{ runner.os }}"
+          echo "Target: ${{ matrix.target }}"
+          echo "Platform: ${{ matrix.platform }}"
+          echo "Possible causes: runner provisioning timeout, concurrency limit, or system-level cancellation."
+          echo "No build steps were executed before cancellation."
 
       - name: Test native npm installation
         if: ${{ matrix.run_native_tests }}
