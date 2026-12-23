@@ -34,7 +34,6 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-          package-manager-cache: false
 
       - name: Verify version and published GitHub Release
         env:
