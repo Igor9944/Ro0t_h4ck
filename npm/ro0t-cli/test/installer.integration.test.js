@@ -11,6 +11,9 @@ const { createArchive } = require("../scripts/archive");
 const { install } = require("../scripts/install");
 const { resolvePlatform } = require("../scripts/resolve-platform");
 
+const packageJson = JSON.parse(
+  require("fs").readFileSync(path.join(__dirname, "..", "package.json"), "utf8")
+);
 const nativeBinary = process.env.RO0T_TEST_BINARY;
 const temporaryDirectories = [];
 
@@ -23,7 +26,7 @@ async function temporaryDirectory() {
 async function createFixture({
   platform,
   arch,
-  version = "0.1.0",
+  version = packageJson.version,
   binaryContents = "fixture-binary"
 }) {
   const target = resolvePlatform(platform, arch);
@@ -72,7 +75,7 @@ async function withServer(handler, callback) {
 }
 
 const serveArchive = (archive, archiveName) => (request, response) => {
-  if (request.url === `/releases/v0.1.0/${archiveName}`) {
+  if (request.url.endsWith(`/${archiveName}`)) {
     response.writeHead(200, { "content-length": archive.length }).end(archive);
   } else {
     response.writeHead(404).end();
@@ -109,7 +112,7 @@ test("downloads, verifies, extracts, and executes the native release binary", {
     await fs.writeFile(path.join(fixture.packageRoot, "release-manifest.json"), JSON.stringify(fixture.manifest));
     const installed = await install(options);
     assert.equal(installed.platform, fixture.target.id);
-    assert.equal(installed.version, "0.1.0");
+    assert.equal(installed.version, packageJson.version);
     assert.equal(path.basename(installed.binaryPath), fixture.target.binary);
     assert.equal(await fs.readFile(installed.binaryPath).then((bytes) => bytes.length > 0), true);
   });
