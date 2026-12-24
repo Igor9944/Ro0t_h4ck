@@ -84,7 +84,7 @@ jobs:
           SEMVER_PATH: ${{ runner.temp }}/semver/node_modules/semver
         run: |-
           echo "=== Comparing requested version $RELEASE_VERSION against latest npm version ==="
-          LATEST_NPM_VERSION="$(npm view ro0t-cli version 2>/dev/null || true)"
+          export LATEST_NPM_VERSION="$(npm view ro0t-cli version 2>/dev/null || true)"
           if [ -z "$LATEST_NPM_VERSION" ]; then
             echo "INFO: ro0t-cli is not yet published on npm. Any version may be published."
             exit 0

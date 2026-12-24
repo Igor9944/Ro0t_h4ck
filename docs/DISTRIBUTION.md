@@ -67,19 +67,19 @@ synchronisée avec `apps/ro0t/Cargo.toml` et `crates/r4-cli/Cargo.toml`.
 | Champ | Valeur / rôle |
 |---|---|
 | `name` | `ro0t-cli` (disponible sur npm : `npm view ro0t-cli` renvoie 404 avant publication) |
-| `version` | `0.1.0`, identique aux versions Cargo |
+| `version` | `0.1.4`, identique aux versions Cargo (`0.1.3` déjà publiée sur npm) |
 | `description` | `Rust-powered network scanner and security auditing CLI.` |
 | `bin.ro0t` | `bin/ro0t.js` |
-| `os` / `cpu` | les six cibles natives : win32/linux/darwin x64/arm64 |
+| `os` / `cpu` | quatre cibles natives : win32/linux x64/arm64 |
 | `engines.node` | `>=18` (fetch global, `node --test`) |
 | `files` | `bin/`, `scripts/`, `release-manifest.json`, README, LICENSE |
 | `scripts.postinstall` | `node scripts/install.js` |
 | `scripts.test` | `node --test` |
 
-`os`/`cpu` déclare les six cibles prévues. La publication npm est bloquée par
-le workflow jusqu'à ce que la release GitHub contienne les six archives et le
-manifeste correspondant ; une cible dont le build/test n'a pas réussi ne
-devient donc pas une cible publiée. Le statut réel par plateforme est dans
+`os`/`cpu` déclare les quatre cibles prévues : win32/linux x64/arm64. La
+publication npm est bloquée par le workflow jusqu'à ce que la release GitHub
+contienne les quatre archives et le manifeste correspondant ; une cible dont le
+build/test n'a pas réussi ne devient donc pas une cible publiée. Le statut réel par plateforme est dans
 [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md).
 
 Si le nom `ro0t-cli` était déjà pris, l'alternative cohérente est
@@ -149,7 +149,7 @@ ne contourne aucun contrôle du moteur Rust.
 
 ## Builds, archives et manifeste
 
-Les six cibles buildées par le workflow de release :
+Les quatre cibles buildées par le workflow de release :
 
 | Système | Architecture | Binaire | Archive |
 |---|---|---|---|
@@ -157,19 +157,17 @@ Les six cibles buildées par le workflow de release :
 | Windows | arm64 | `ro0t.exe` | `ro0t-v<version>-windows-arm64.tar.gz` |
 | Linux | x64 | `ro0t` | `ro0t-v<version>-linux-x64.tar.gz` |
 | Linux | arm64 | `ro0t` | `ro0t-v<version>-linux-arm64.tar.gz` |
-| macOS | x64 | `ro0t` | `ro0t-v<version>-macos-x64.tar.gz` |
-| macOS | arm64 | `ro0t` | `ro0t-v<version>-macos-arm64.tar.gz` |
 
 Le manifeste épinglé a ce schéma :
 
 ```json
 {
   "schemaVersion": 1,
-  "version": "0.1.0",
+  "version": "0.1.4",
   "assets": [
     {
       "platform": "windows-x64",
-      "file": "ro0t-v0.1.0-windows-x64.tar.gz",
+      "file": "ro0t-v0.1.4-windows-x64.tar.gz",
       "binary": "ro0t.exe",
       "sha256": "<64 caractères hexadécimaux>"
     }
@@ -183,13 +181,13 @@ Le workflow `.github/workflows/release.yml` :
 2. exécute `cargo fmt --check`, `cargo clippy -- -D warnings`,
    `cargo test --workspace` et les tests npm ;
 3. compile et teste sur chaque runner natif (Windows x64/arm64, Linux
-   x64/arm64, macOS Intel/Apple Silicon) ;
+   x64/arm64) ;
 4. exécute l'installateur et le lanceur avec le binaire natif de la cible ;
 5. packe l'archive, génère `release-manifest.json` avec les SHA-256 ;
 6. crée une **release GitHub en brouillon** (pas de publication publique
    automatique) ;
 7. le workflow `publish-npm.yml`, déclenché manuellement, vérifie la release
-   publiée, les six archives, les tests, puis publie avec npm trusted
+   publiée, les quatre archives, les tests, puis publie avec npm trusted
    publishing/OIDC. Aucun token npm n'est stocké dans le dépôt.
 
 La première publication peut nécessiter une authentification npm manuelle
@@ -202,7 +200,7 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
   installateur testé avec une archive locale réelle, installation globale
   vérifiée dans un nouveau processus PowerShell (`ro0t --version`,
   `--help`, `doctor`, `scan`, `where.exe ro0t`), puis désinstallation.
-- **Linux x64/arm64, Windows ARM64, macOS x64/arm64** : cibles configurées
+- **Linux x64/arm64, Windows ARM64** : cibles configurées
   dans le workflow, builds/tests non exécutés sur cet hôte. Elles ne sont
   pas déclarées supportées avant un run GitHub Actions vert et une release
   contenant leurs archives.
@@ -227,7 +225,7 @@ RO0T_TEST_PLATFORM=win32 RO0T_TEST_ARCH=x64 \
   npm test --prefix npm/ro0t-cli
 ```
 
-Les tests couvrent : détection des six cibles, rejet des plateformes inconnues,
+Les tests couvrent : détection des quatre cibles, rejet des plateformes inconnues,
 SHA-256 (correct et invalide), extraction d'un fichier unique, manifeste
 incohérent, asset HTTP 404, téléchargement/vérification/extraction/exécution
 du binaire natif, lanceur (args, code de sortie, binaire manquant, signal)

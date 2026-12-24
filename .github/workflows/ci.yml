@@ -104,22 +104,22 @@ jobs:
           - platform: windows-x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
-            archive: ro0t-windows-x64
+            archive: windows-x64
             binary: ro0t.exe
           - platform: windows-arm64
             runner: windows-latest
             target: aarch64-pc-windows-msvc
-            archive: ro0t-windows-arm64
+            archive: windows-arm64
             binary: ro0t.exe
           - platform: linux-x64
             runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            archive: ro0t-linux-x64
+            archive: linux-x64
             binary: ro0t
           - platform: linux-arm64
             runner: ubuntu-latest
             target: aarch64-unknown-linux-gnu
-            archive: ro0t-linux-arm64
+            archive: linux-arm64
             binary: ro0t
     steps:
       - name: Check out source (SHA-256)
@@ -144,34 +144,43 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p ro0t_cli --bin ro0t --target ${{ matrix.target }}
 
+      - name: Extract release version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' npm/ro0t-cli/package.json | head -n 1)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Package Windows binary
         if: runner.os == 'Windows'
         env:
           TARGET: ${{ matrix.target }}
           ARCHIVE: ${{ matrix.archive }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |-
           $stage = Join-Path $env:RUNNER_TEMP "ro0t-stage"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\$env:TARGET\release\ro0t.exe" (Join-Path $stage "ro0t.exe")
           $tar = Join-Path $env:SystemRoot "System32" "tar.exe"
-          & $tar -czf "$($env:ARCHIVE).tar.gz" -C $stage ro0t.exe
+          & $tar -czf "ro0t-v$($env:RELEASE_VERSION)-$($env:ARCHIVE).tar.gz" -C $stage ro0t.exe
 
       - name: Package Unix binary
         if: runner.os != 'Windows'
         env:
           TARGET: ${{ matrix.target }}
           ARCHIVE: ${{ matrix.archive }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |-
           stage="$(mktemp -d)"
           cp "target/$TARGET/release/ro0t" "$stage/ro0t"
           chmod 755 "$stage/ro0t"
-          tar -czf "$ARCHIVE.tar.gz" -C "$stage" ro0t
+          tar -czf "ro0t-v${RELEASE_VERSION}-${ARCHIVE}.tar.gz" -C "$stage" ro0t
 
       - name: Upload distribution archive
         uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.platform }}
-          path: ${{ matrix.archive }}.tar.gz
+          path: ro0t-v*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -200,9 +209,16 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Extract release version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' npm/ro0t-cli/package.json | head -n 1)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Verify, fingerprint, and manifest the four archives
         env:
-          RELEASE_VERSION: $(node -p "require('./npm/ro0t-cli/package.json').version")
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |-
           echo "=== Downloaded archives ==="
           ls -la dist/
