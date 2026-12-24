@@ -17,8 +17,7 @@
   },
   "os": [
     "win32",
-    "linux",
-    "darwin"
+      "linux"
   ],
   "cpu": [
     "x64",

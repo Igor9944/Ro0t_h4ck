@@ -16,7 +16,7 @@ jobs:
       - name: Check out source (SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin
@@ -26,14 +26,14 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
       - name: Check tag and package versions
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: |
+        run: |-
           VERSION="${RELEASE_TAG#v}" node -e '
             const fs = require("node:fs");
             const packageVersion = require("./npm/ro0t-cli/package.json").version;
@@ -67,6 +67,7 @@ jobs:
   build:
     name: Build and test ${{ matrix.platform }}
     needs: verify
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -96,34 +97,29 @@ jobs:
             archive: ro0t-linux-arm64
             binary: ro0t
             run_native_tests: false
-          - platform: macos-x64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            archive: ro0t-macos-x64
-            binary: ro0t
-            run_native_tests: true
-          - platform: macos-arm64
-            runner: macos-latest
-            target: aarch64-apple-darwin
-            archive: ro0t-macos-arm64
-            binary: ro0t
-            run_native_tests: false
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Check out source (SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin
           git checkout ${{ github.sha }}
 
+      - name: Refuse macOS targets (not yet distributed)
+        if: matrix.platform == 'macos-x64' || matrix.platform == 'macos-arm64'
+        run: |
+          echo "macOS ${{ matrix.platform }} is not yet distributed."
+          echo "Ro0t CLI is distributed for: windows-x64, windows-arm64, linux-x64, linux-arm64."
+          exit 1
+
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -143,7 +139,7 @@ jobs:
 
       - name: Diagnose build output
         if: failure()
-        run: |
+        run: |-
           echo "=== Build directory listing ==="
           ls -la "target/${{ matrix.target }}/release/" 2>/dev/null || echo "No release directory found"
           echo "=== Target exists? ==="
@@ -151,12 +147,22 @@ jobs:
           echo "=== Cargo metadata ==="
           cargo metadata --format-version 1 --no-deps | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{const j=JSON.parse(d);console.log("Target dir:",j.target_directory)})' 2>/dev/null || echo "cargo metadata failed"
 
+      - name: Diagnose cancellation
+        if: cancelled()
+        run: |-
+          echo "=== Job cancelled ==="
+          echo "Runner: ${{ runner.os }}"
+          echo "Target: ${{ matrix.target }}"
+          echo "Platform: ${{ matrix.platform }}"
+          echo "Possible causes: runner provisioning timeout, concurrency limit, or system-level cancellation."
+          echo "No build steps were executed before cancellation."
+
       - name: Test native npm installation
         if: ${{ matrix.run_native_tests }}
         env:
           RO0T_TEST_BINARY: target/${{ matrix.target }}/release/${{ matrix.binary }}
-          RO0T_TEST_PLATFORM: ${{ runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux' }}
-          RO0T_TEST_ARCH: ${{ (matrix.target == 'aarch64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && 'arm64' || 'x64' }}
+          RO0T_TEST_PLATFORM: ${{ runner.os == 'Windows' && 'win32' || 'linux' }}
+          RO0T_TEST_ARCH: ${{ (matrix.target == 'aarch64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-gnu') && 'arm64' || 'x64' }}
         run: node --test npm/ro0t-cli/test/installer.integration.test.js npm/ro0t-cli/test/launcher.e2e.test.js
 
       - name: Package Windows binary
@@ -164,7 +170,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           ARCHIVE: ${{ matrix.archive }}
-        run: |
+        run: |-
           $stage = Join-Path $env:RUNNER_TEMP "ro0t-release"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\$env:TARGET\release\ro0t.exe" (Join-Path $stage "ro0t.exe")
@@ -176,14 +182,14 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           ARCHIVE: ${{ matrix.archive }}
-        run: |
+        run: |-
           stage="$(mktemp -d)"
           cp "target/$TARGET/release/ro0t" "$stage/ro0t"
           chmod 755 "$stage/ro0t"
           tar -czf "$ARCHIVE.tar.gz" -C "$stage" ro0t
 
       - name: Upload release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}
           path: ${{ matrix.archive }}.tar.gz
@@ -200,36 +206,36 @@ jobs:
       - name: Check out source (SHA-256)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
+        run: |-
           git init --object-format=sha256
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin
           git checkout ${{ github.sha }}
 
       - name: Download platform archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
 
-      - name: Verify all six archives are present
-        run: |
+      - name: Verify all four archives are present
+        run: |-
           echo "=== Archives downloaded ==="
           ls -la dist/
-          echo "=== Checking for all six platforms ==="
-          for platform in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-x64 macos-arm64; do
+          echo "=== Checking for all four platforms ==="
+          for platform in windows-x64 windows-arm64 linux-x64 linux-arm64; do
             if [ ! -f "dist/ro0t-${platform}.tar.gz" ]; then
               echo "ERROR: Missing archive for ${platform}"
               exit 1
             fi
             echo "OK: ro0t-${platform}.tar.gz"
           done
-          echo "All six archives present."
+          echo "All four archives present."
 
       - name: Create SHA-256 manifest
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: |
+        run: |-
           VERSION="${RELEASE_TAG#v}" node -e '
             const crypto = require("node:crypto");
             const fs = require("node:fs");
@@ -239,9 +245,7 @@ jobs:
               ["windows-x64", "ro0t.exe"],
               ["windows-arm64", "ro0t.exe"],
               ["linux-x64", "ro0t"],
-              ["linux-arm64", "ro0t"],
-              ["macos-x64", "ro0t"],
-              ["macos-arm64", "ro0t"]
+              ["linux-arm64", "ro0t"]
             ];
             const assets = platforms.map(([platform, binary]) => {
               const file = `ro0t-v${version}-${platform}.tar.gz`;
@@ -266,7 +270,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: |
+        run: |-
           VERSION="${RELEASE_TAG#v}"
           gh release create "$RELEASE_TAG" dist/* \
             --draft \

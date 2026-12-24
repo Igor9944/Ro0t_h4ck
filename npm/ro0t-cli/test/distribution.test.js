@@ -35,12 +35,6 @@ test("resolves all requested operating systems and architectures", () => {
   assert.equal(resolvePlatform("darwin", "arm64").id, "macos-arm64");
 });
 
-test("launcher resolves native executable names for Windows and Unix", () => {
-  const packageRoot = path.resolve("fixture-package");
-  assert.equal(getBinaryPath(packageRoot, "win32", "arm64"), path.join(packageRoot, "vendor", "windows-arm64", "ro0t.exe"));
-  assert.equal(getBinaryPath(packageRoot, "darwin", "x64"), path.join(packageRoot, "vendor", "macos-x64", "ro0t"));
-});
-
 test("rejects unknown operating systems and architectures", () => {
   assert.throws(() => resolvePlatform("freebsd", "x64"), /Unsupported platform or architecture/);
   assert.throws(() => resolvePlatform("linux", "ia32"), /Unsupported platform or architecture/);
@@ -76,9 +70,7 @@ test("validates all release archives before pinning their manifest in npm", asyn
     ["windows-x64", "ro0t.exe"],
     ["windows-arm64", "ro0t.exe"],
     ["linux-x64", "ro0t"],
-    ["linux-arm64", "ro0t"],
-    ["macos-x64", "ro0t"],
-    ["macos-arm64", "ro0t"]
+    ["linux-arm64", "ro0t"]
   ];
   const assets = [];
   for (const [platform, binary] of platforms) {
@@ -97,7 +89,7 @@ test("validates all release archives before pinning their manifest in npm", asyn
     JSON.stringify({ schemaVersion: 1, version: "0.1.0", assets })
   );
 
-  assert.equal(verifyRelease(directory, "0.1.0").assets.length, 6);
+  assert.equal(verifyRelease(directory, "0.1.0").assets.length, 4);
   await fs.writeFile(path.join(directory, assets[0].file), "modified");
   assert.throws(() => verifyRelease(directory, "0.1.0"), /SHA-256 mismatch/);
 });

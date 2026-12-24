@@ -30,7 +30,7 @@ jobs:
           git checkout ${{ github.sha }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -52,6 +52,16 @@ jobs:
             "$(sed -nE 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' crates/r4-cli/Cargo.toml | head -n 1)"
           gh release view "v$RELEASE_VERSION" --json isDraft --jq '.isDraft' | grep -qx false
 
+      - name: Check npm registry accessibility
+        run: |-
+          echo "=== Checking npm registry accessibility ==="
+          if ! npm view ro0t-cli version >/dev/null 2>&1; then
+            echo "ERROR: npm registry is inaccessible (registry.npmjs.org)."
+            echo "Cannot verify version without network access to the npm registry."
+            exit 1
+          fi
+          echo "OK: npm registry is accessible."
+
       - name: Check version against npm registry
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -65,9 +75,13 @@ jobs:
           fi
           echo "OK: Version $RELEASE_VERSION is not yet published on npm."
 
+      - name: Install semver library for version comparison
+        run: npm install semver --prefix "$RUNNER_TEMP/semver" --no-audit --no-fund
+
       - name: Verify requested version is not lower than published npm version
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          SEMVER_PATH: ${{ runner.temp }}/semver/node_modules/semver
         run: |-
           echo "=== Comparing requested version $RELEASE_VERSION against latest npm version ==="
           LATEST_NPM_VERSION="$(npm view ro0t-cli version 2>/dev/null || true)"
@@ -78,18 +92,22 @@ jobs:
           echo "Latest npm version: $LATEST_NPM_VERSION"
           echo "Requested version:  $RELEASE_VERSION"
           node -e '
-            const parse = (v) => v.split(".").map(Number);
-            const a = parse(process.env.RELEASE_VERSION);
-            const b = parse(process.env.LATEST_NPM_VERSION);
-            for (let i = 0; i < Math.max(a.length, b.length); i++) {
-              const x = a[i] || 0;
-              const y = b[i] || 0;
-              if (x < y) {
-                console.error("ERROR: Requested version", process.env.RELEASE_VERSION, "is lower than published npm version", process.env.LATEST_NPM_VERSION);
-                console.error("Refusing to publish a version lower than an existing npm release.");
-                process.exit(1);
-              }
-              if (x > y) break;
+            const semver = require(process.env.SEMVER_PATH);
+            const requested = process.env.RELEASE_VERSION;
+            const latest = process.env.LATEST_NPM_VERSION;
+            if (!semver.valid(requested)) {
+              console.error("ERROR: Requested version", requested, "is not valid SemVer.");
+              process.exit(1);
+            }
+            if (!semver.valid(latest)) {
+              console.error("ERROR: Latest npm version", latest, "is not valid SemVer.");
+              process.exit(1);
+            }
+            const comparison = semver.compare(requested, latest);
+            if (comparison < 0) {
+              console.error("ERROR: Requested version", requested, "is lower than published npm version", latest);
+              console.error("Refusing to publish a version lower than an existing npm release.");
+              process.exit(1);
             }
             console.log("OK: Requested version is not lower than the published npm version.");
           '
@@ -165,15 +183,28 @@ jobs:
       - name: Inspect tarball contents
         working-directory: npm/ro0t-cli
         run: |
-          tarball=$(npm pack --pack-destination /tmp/ro0t-pack-test 2>/dev/null | tail -n 1)
+          mkdir -p /tmp/ro0t-pack-test
+          tarball=$(npm pack --pack-destination /tmp/ro0t-pack-test | tail -n 1)
           echo "=== Tarball contents ==="
           tar -tzf "/tmp/ro0t-pack-test/$tarball"
-          if ! tar -tzf "/tmp/ro0t-pack-test/$tarball" | grep -qx "release-manifest.json"; then
-            echo "ERROR: release-manifest.json is missing from the npm tarball."
+          if ! tar -tzf "/tmp/ro0t-pack-test/$tarball" | grep -qx "package/release-manifest.json"; then
+            echo "ERROR: package/release-manifest.json is missing from the npm tarball."
             exit 1
           fi
-          echo "OK: release-manifest.json is present in the npm tarball."
+          echo "OK: package/release-manifest.json is present in the npm tarball."
+
+      - name: Determine npm dist-tag for release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          SEMVER_PATH: ${{ runner.temp }}/semver/node_modules/semver
+        id: dist-tag
+        run: |
+          TAG="$(node -e '
+            const semver = require(process.env.SEMVER_PATH);
+            console.log(semver.prerelease(process.env.RELEASE_VERSION) ? "next" : "latest");
+          ')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Publish with npm trusted publishing
         working-directory: npm/ro0t-cli
-        run: npm publish --provenance --access public
+        run: npm publish --provenance --access public --tag "${{ steps.dist-tag.outputs.tag }}"

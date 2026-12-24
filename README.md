@@ -18,7 +18,7 @@ Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, affich
 
 Le moteur reste en Rust. Le package npm ne fournit qu'un lanceur et un installeur qui téléchargent le binaire natif de la release, vérifié par SHA-256.
 
-> Le package `ro0t-cli` n'est pas encore publié et aucune release GitHub n'existe encore. Les commandes ci-dessous sont prêtes ; en l'état, l'installation échoue avec un message explicite (manifeste de release absent) plutôt que d'installer un binaire non vérifié. Après la première publication, elles fonctionnent telles quelles.
+> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.3`). La version `0.1.4` qui se trouve sur le dépôt est préparée pour publication via GitHub Actions (release GitHub créée en brouillon, puis `npm publish` déclenché manuellement) ; elle n'est pas encore sur le registre. Si vous installez aujourd'hui, vous obtenez `ro0t-cli@0.1.3`. Ce document ne présente pas une version non publiée comme disponible.
 
 ### Windows — PowerShell, CMD ou Windows Terminal
 
@@ -46,7 +46,7 @@ npm update -g ro0t-cli
 
 Ouvrez un nouveau terminal après l'installation si nécessaire. Si `where.exe ro0t` ne trouve rien, vérifiez `npm config get prefix` ; ne modifiez pas le PATH manuellement si l'installation globale fonctionne déjà.
 
-### Linux et macOS
+### Linux
 
 ```sh
 npm install -g ro0t-cli
@@ -60,6 +60,12 @@ command -v ro0t
 ```sh
 npm uninstall -g ro0t-cli
 ```
+
+### macOS — pas encore distribué
+
+macOS (x64 et arm64) n'est pas encore distribué : le workflow de build exclut délibérément les cibles macOS, et l'installeur npm refuse d'installer sur macOS avec un message explicite avant tout téléchargement. La commande `npm install -g ro0t-cli` sur macOS échoue donc avec une erreur claire plutôt que d'installer un binaire non vérifié. Cette limitation sera levée lorsque les builds macOS seront ajoutés et validés dans `.github/workflows/release.yml`.
+
+Plateformes distribuées : `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` (4 cibles, pas de macOS).
 
 Node.js 18+ et npm sont requis ; Rust, Cargo et Docker ne le sont pas. Le guide détaillé (Windows/Linux/macOS, erreurs, PATH, limites) est dans [docs/INSTALLATION.md](docs/INSTALLATION.md), et l'architecture de distribution dans [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
@@ -969,14 +975,23 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 
 ### Installation npm (après publication)
 
-Le paquet npm et la release multi-plateforme sont préparés, mais ne sont pas
-encore publiés et aucune release GitHub n'existe. Le paquet source ne
-contient pas de manifeste de release : le workflow de publication l'injecte
-à partir de la release GitHub juste avant `npm publish`. Sans manifeste,
-l'installeur refuse d'installer un binaire non vérifié.
+Le paquet npm `ro0t-cli` est publié sur le registre npm (version actuelle :
+`0.1.3`). La version `0.1.4` sur le dépôt est préparée pour publication : un
+tag GitHub `v0.1.4` déclenche `.github/workflows/release.yml`, qui vérifie que
+les versions correspondent (`package.json` et les deux `Cargo.toml`), que la
+release GitHub n'est pas un brouillon, formate le code, lance Clippy et les
+tests Rust, puis construit et teste les quatre cibles natives distribuées :
 
-Une fois la première release et la publication npm effectuées, l'installation
-utilisateur est :
+- `windows-x64` (x86_64-pc-windows-msvc)
+- `windows-arm64` (aarch64-pc-windows-msvc)
+- `linux-x64` (x86_64-unknown-linux-gnu)
+- `linux-arm64` (aarch64-unknown-linux-gnu)
+
+macOS n'est pas une cible distribuée : le workflow refuse délibérément les
+plateformes `macos-x64` et `macos-arm64`, et l'installeur npm refuse
+d'installer sur macOS avant tout téléchargement.
+
+Installation Windows :
 
 ```powershell
 npm install -g ro0t-cli
@@ -987,21 +1002,28 @@ ro0t discover
 where.exe ro0t
 ```
 
-Linux/macOS :
+Installation Linux :
 
 ```sh
 npm install -g ro0t-cli
 ro0t --version
 ro0t doctor
+ro0t --help
 command -v ro0t
 ```
 
-Cette distribution nécessite Node.js 18 ou plus récent et npm; elle ne demande
-ni Rust, ni Cargo, ni Docker. L'installeur choisit le binaire correspondant,
-vérifie son SHA-256 avec le manifeste épinglé avant extraction, n'accepte
-qu'une archive contenant un seul fichier régulier, exécute `ro0t --version`
-et installe le résultat de façon atomique. Le lanceur ne télécharge rien et
-transmet args/stdout/stderr/code de sortie/signaux au binaire Rust.
+macOS : non distribué. Le paquet ne publie aucun binaire macOS et
+l'installeur refuse d'installer sur `darwin` (cf. `scripts/resolve-platform.js`
+et `scripts/install.js` dans le paquet `ro0t-cli`). Ne pas considérer macOS
+comme supporté.
+
+Cette distribution nécessite Node.js 18 ou plus récent et npm ; elle ne
+demande ni Rust, ni Cargo, ni Docker. L'installeur choisit le binaire
+correspondant à la plateforme, vérifie son SHA-256 avec le manifeste épinglé
+avant extraction, n'accepte qu'une archive contenant un seul fichier régulier,
+exécute `ro0t --version` et installe le résultat de façon atomique. Le lanceur
+ne télécharge rien et transmet args/stdout/stderr/code de sortie/signaux au
+binaire Rust.
 
 Désinstallation :
 
@@ -1015,7 +1037,7 @@ relance l'installeur.
 
 Sur Windows, si `ro0t` n'est pas reconnu dans un nouveau terminal, vérifiez
 le préfixe global avec `npm config get prefix` (souvent
-`%APPDATA%\npm`); ne modifiez pas le PATH manuellement si l'installation
+`%APPDATA%\npm`) ; ne modifiez pas le PATH manuellement si l'installation
 globale fonctionne déjà. Les erreurs courantes et le comportement de
 l'installeur sont détaillés dans [docs/INSTALLATION.md](docs/INSTALLATION.md);
 l'architecture, le modèle de vérification et le statut des plateformes dans
@@ -1109,7 +1131,7 @@ ignorés ; les tests unitaires npm restent exécutés.
 Le workflow GitHub Actions `.github/workflows/ci.yml` exécute ces mêmes étapes
 sur Ubuntu, Windows et macOS pour les pull requests et les pushes sur `main`,
 plus les tests npm sur Ubuntu/Windows. `.github/workflows/release.yml`
-s'exécute sur un tag de version et build/teste les six cibles natives avant
+s'exécute sur un tag de version et build/teste les quatre cibles natives avant
 de créer une release brouillon.
 
 ---

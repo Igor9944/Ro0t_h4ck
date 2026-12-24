@@ -99,6 +99,13 @@ async function install(options = {}) {
   const version = packageJson.version;
   validateVersion(version);
   const target = resolvePlatform(options.platform, options.arch);
+  if (target.id.startsWith("macos-")) {
+    throw new Error(
+      `Platform ${target.platform}/${target.arch} (macOS) is not yet distributed by Ro0t_CLI. ` +
+        "Only windows-x64, windows-arm64, linux-x64, and linux-arm64 binaries are available in this release. " +
+        "macOS support is planned for a future version."
+    );
+  }
   const tag = `v${version}`;
   const releasesUrl = (options.releasesUrl || process.env.RO0T_RELEASES_URL || RELEASES_URL).replace(/\/+$/, "");
   let manifestBytes;
