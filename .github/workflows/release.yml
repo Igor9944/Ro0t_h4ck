@@ -108,6 +108,13 @@ jobs:
           git fetch origin
           git checkout ${{ github.sha }}
 
+      - name: Refuse macOS targets (not yet distributed)
+        if: matrix.platform == 'macos-x64' || matrix.platform == 'macos-arm64'
+        run: |
+          echo "macOS ${{ matrix.platform }} is not yet distributed."
+          echo "Ro0t CLI is distributed for: windows-x64, windows-arm64, linux-x64, linux-arm64."
+          exit 1
+
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 
@@ -182,7 +189,7 @@ jobs:
           tar -czf "$ARCHIVE.tar.gz" -C "$stage" ro0t
 
       - name: Upload release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.platform }}
           path: ${{ matrix.archive }}.tar.gz
@@ -206,7 +213,7 @@ jobs:
           git checkout ${{ github.sha }}
 
       - name: Download platform archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
