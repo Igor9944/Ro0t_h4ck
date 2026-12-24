@@ -55,22 +55,40 @@ jobs:
       - name: Check npm registry accessibility
         run: |-
           echo "=== Checking npm registry accessibility ==="
-          if ! npm view ro0t-cli version >/dev/null 2>&1; then
-            echo "ERROR: npm registry is inaccessible (registry.npmjs.org)."
-            echo "Cannot verify version without network access to the npm registry."
-            exit 1
+          set +e
+          REGISTRY_CHECK="$(npm view ro0t-cli version 2>&1)"
+          REGISTRY_CODE=$?
+          set -e
+          if [ "$REGISTRY_CODE" -ne 0 ]; then
+            if printf '%s' "$REGISTRY_CHECK" | grep -qiE '404|Not Found'; then
+              echo "INFO: ro0t-cli is not yet published on the npm registry (404). Registry is reachable."
+            else
+              echo "ERROR: npm registry is inaccessible (registry.npmjs.org)."
+              echo "Cannot verify version without network access to the npm registry."
+              echo "$REGISTRY_CHECK"
+              exit 1
+            fi
+          else
+            echo "OK: npm registry is accessible."
           fi
-          echo "OK: npm registry is accessible."
 
       - name: Check version against npm registry
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |-
           echo "=== Checking npm registry for existing version $RELEASE_VERSION ==="
-          EXISTING_VERSION="$(npm view ro0t-cli@$RELEASE_VERSION version 2>/dev/null || true)"
-          if [ -n "$EXISTING_VERSION" ]; then
-            echo "ERROR: Version $RELEASE_VERSION already exists on npm registry ($EXISTING_VERSION)."
+          set +e
+          EXISTING_CHECK="$(npm view ro0t-cli@$RELEASE_VERSION version 2>&1)"
+          EXISTING_CODE=$?
+          set -e
+          if [ "$EXISTING_CODE" -eq 0 ]; then
+            echo "ERROR: Version $RELEASE_VERSION already exists on npm registry ($EXISTING_CHECK)."
             echo "Refusing to publish a version that is already published."
+            exit 1
+          fi
+          if ! printf '%s' "$EXISTING_CHECK" | grep -qiE '404|Not Found'; then
+            echo "ERROR: Unable to query npm registry for version $RELEASE_VERSION."
+            echo "$EXISTING_CHECK"
             exit 1
           fi
           echo "OK: Version $RELEASE_VERSION is not yet published on npm."
@@ -84,33 +102,44 @@ jobs:
           SEMVER_PATH: ${{ runner.temp }}/semver/node_modules/semver
         run: |-
           echo "=== Comparing requested version $RELEASE_VERSION against latest npm version ==="
-          export LATEST_NPM_VERSION="$(npm view ro0t-cli version 2>/dev/null || true)"
-          if [ -z "$LATEST_NPM_VERSION" ]; then
-            echo "INFO: ro0t-cli is not yet published on npm. Any version may be published."
-            exit 0
+          set +e
+          LATEST_CHECK="$(npm view ro0t-cli version 2>&1)"
+          LATEST_CODE=$?
+          set -e
+          if [ "$LATEST_CODE" -ne 0 ]; then
+            if printf '%s' "$LATEST_CHECK" | grep -qiE '404|Not Found'; then
+              echo "INFO: ro0t-cli is not yet published on npm. Any version may be published."
+              echo "OK: no published version to compare against."
+            else
+              echo "ERROR: npm registry is inaccessible; cannot determine latest published version."
+              echo "$LATEST_CHECK"
+              exit 1
+            fi
+          else
+            export LATEST_NPM_VERSION="$LATEST_CHECK"
+            echo "Latest npm version: $LATEST_NPM_VERSION"
+            echo "Requested version:  $RELEASE_VERSION"
+            node -e '
+              const semver = require(process.env.SEMVER_PATH);
+              const requested = process.env.RELEASE_VERSION;
+              const latest = process.env.LATEST_NPM_VERSION;
+              if (!semver.valid(requested)) {
+                console.error("ERROR: Requested version", requested, "is not valid SemVer.");
+                process.exit(1);
+              }
+              if (!semver.valid(latest)) {
+                console.error("ERROR: Latest npm version", latest, "is not valid SemVer.");
+                process.exit(1);
+              }
+              const comparison = semver.compare(requested, latest);
+              if (comparison < 0) {
+                console.error("ERROR: Requested version", requested, "is lower than published npm version", latest);
+                console.error("Refusing to publish a version lower than an existing npm release.");
+                process.exit(1);
+              }
+              console.log("OK: Requested version is not lower than the published npm version.");
+            '
           fi
-          echo "Latest npm version: $LATEST_NPM_VERSION"
-          echo "Requested version:  $RELEASE_VERSION"
-          node -e '
-            const semver = require(process.env.SEMVER_PATH);
-            const requested = process.env.RELEASE_VERSION;
-            const latest = process.env.LATEST_NPM_VERSION;
-            if (!semver.valid(requested)) {
-              console.error("ERROR: Requested version", requested, "is not valid SemVer.");
-              process.exit(1);
-            }
-            if (!semver.valid(latest)) {
-              console.error("ERROR: Latest npm version", latest, "is not valid SemVer.");
-              process.exit(1);
-            }
-            const comparison = semver.compare(requested, latest);
-            if (comparison < 0) {
-              console.error("ERROR: Requested version", requested, "is lower than published npm version", latest);
-              console.error("Refusing to publish a version lower than an existing npm release.");
-              process.exit(1);
-            }
-            console.log("OK: Requested version is not lower than the published npm version.");
-          '
 
       - name: Download and verify release assets
         env:
