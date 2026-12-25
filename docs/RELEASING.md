@@ -35,8 +35,8 @@ Linux x64/ARM64 (quatre cibles ; macOS n'est pas distribué). Chaque cible x64
 valide aussi le téléchargement local, l'intégrité, l'extraction et l'exécution
 du binaire via l'installateur npm. Un échec bloque la release et empêche le
 package d'être publié. Les étapes de compilation des assets console sont en
-place dans les workflows (Phase 1 intégrée à `main`, pas encore publiée dans
-`0.1.6`).
+place dans les workflows et validées par la CI (Phase 1 intégrée à `main`, pas
+encore publiée dans `0.1.6`).
 
 Après avoir commité et poussé les changements avec autorisation, créer et
 pousser le tag voulu :

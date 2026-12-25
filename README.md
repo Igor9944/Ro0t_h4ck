@@ -1010,7 +1010,7 @@ Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releas
 - interface React/TypeScript embarquée : Accueil, Scanner de ports, Tâches, Historique des scans, Rapports, Paramètres, Stockage local ; pages Phase 2/3 en présentation ;
 - commandes `ro0t dashboard` et `ro0t stop`, fichier `console-runtime.json` ;
 - identité visuelle dédiée (glyphe de marque, motif radar, animations respectant `prefers-reduced-motion`) et documentation illustrée (`docs/assets/`) ;
-- workflows CI/release mis à jour pour compiler les assets console (`RO0T_REQUIRE_CONSOLE=1`), à confirmer lors de leur exécution sur GitHub Actions.
+- workflows CI/release mis à jour pour compiler les assets console (`RO0T_REQUIRE_CONSOLE=1`), validés par la CI sur Ubuntu et Windows (qualité et builds d'archives).
 
 **Non implémenté / pistes futures :**
 

@@ -202,8 +202,8 @@ Le workflow `.github/workflows/release.yml` :
    publishing/OIDC. Aucun token npm n'est stocké dans le dépôt.
 
 Les étapes `web/console` de `ci.yml` et `release.yml` sont en place pour la
-Phase 1 (console embarquée, intégrée à `main`) ; `0.1.6` ne contient pas encore
-la console.
+Phase 1 (console embarquée, intégrée à `main`) et validées par la CI sur Ubuntu
+et Windows ; `0.1.6` ne contient pas encore la console.
 
 La première publication peut nécessiter une authentification npm manuelle
 protégée par 2FA pour créer le package ; ensuite, le trusted publisher OIDC
