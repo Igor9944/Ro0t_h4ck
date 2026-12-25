@@ -1,5 +1,11 @@
 //! Shared application orchestration and scan lifecycle.
 
+pub mod scan;
+
+pub use scan::{
+    ConsoleScanContext, HOST_DISCOVERY_PORTS, default_nse_scripts_dir, execute_console_scan,
+};
+
 use r4_domain::{ScanEvent, ScanEventKind, ScanLifecycle, ScanPlan, ScanSession, TargetScope};
 use r4_network::{TcpScanError, TcpScanReport, scan_tcp_connect, validate_tcp_plan};
 use r4_storage::{Database, ScanRecord, StorageError};

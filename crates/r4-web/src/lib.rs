@@ -5,15 +5,22 @@
 
 mod api;
 mod assets;
+mod console_api;
 mod error;
 mod runtime;
 mod state;
+mod tray;
 mod ws;
 
 pub use runtime::{
-    RUNTIME_FILE_NAME, RuntimeError, RuntimeFile, StopError, StopOutcome, stop_running_instance,
+    RUNTIME_FILE_NAME, RuntimeError, RuntimeFile, StopError, StopOutcome, running_instance,
+    stop_running_instance,
 };
 pub use state::{AppState, WebOptions};
+pub use tray::{
+    AutostartStatus, TrayCommand, TrayEvent, TrayHandle, TrayOpenUrl, TraySnapshot, TrayState,
+    autostart_status, run_tray, set_autostart_enabled, snapshot_state as tray_snapshot,
+};
 
 use axum::{
     Router,
@@ -21,7 +28,7 @@ use axum::{
     http::{HeaderName, HeaderValue, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use r4_jobs::JobManager;
 use r4_storage::{Database, StorageError};
@@ -148,6 +155,12 @@ pub async fn launch(options: WebOptions) -> Result<RunningServer, WebError> {
     let instance_id = Uuid::new_v4();
     let token = state::generate_token();
     let started_at_unix_ms = state::now_unix_ms();
+    let data_dir = options
+        .db_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
     let state = Arc::new(AppState {
         jobs,
         db,
@@ -163,6 +176,14 @@ pub async fn launch(options: WebOptions) -> Result<RunningServer, WebError> {
         shutdown_tx,
         shutting_down: AtomicBool::new(false),
         pending_plans: Mutex::new(HashMap::new()),
+        vault: r4_ai::SecretVault::new(&data_dir),
+        ai_client: r4_ai::AiClient::new(),
+        nse_scripts_dir: options
+            .nse_scripts_dir
+            .clone()
+            .or_else(r4_core::default_nse_scripts_dir),
+        audit_path: data_dir.join("audit.jsonl"),
+        ai_chat_lock: tokio::sync::Mutex::new(()),
     });
     let router = build_router(state.clone());
     let server_state = state.clone();
@@ -205,6 +226,18 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/v1/health", get(api::health))
         .route("/api/v1/status", get(api::status))
+        .route("/api/v1/capabilities", get(console_api::capabilities))
+        .route(
+            "/api/v1/network/interfaces",
+            get(console_api::network_interfaces),
+        )
+        .route("/api/v1/hosts", get(console_api::list_hosts))
+        .route("/api/v1/services", get(console_api::list_services))
+        .route("/api/v1/audit", get(console_api::list_audit))
+        .route(
+            "/api/v1/service/autostart",
+            get(console_api::autostart_status).put(console_api::set_autostart),
+        )
         .route(
             "/api/v1/settings",
             get(api::get_settings).put(api::update_settings),
@@ -214,9 +247,73 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/jobs", get(api::list_jobs).post(api::create_job))
         .route("/api/v1/jobs/{id}", get(api::get_job))
         .route("/api/v1/jobs/{id}/cancel", post(api::cancel_job))
-        .route("/api/v1/scans", get(api::list_scans))
-        .route("/api/v1/scans/{id}", get(api::get_scan))
-        .route("/api/v1/reports/{id}", get(api::get_report))
+        .route("/api/v1/scans", get(console_api::list_scans))
+        .route("/api/v1/scans/compare", get(console_api::compare_scans))
+        .route(
+            "/api/v1/scans/{id}",
+            get(console_api::get_scan)
+                .patch(console_api::patch_scan)
+                .delete(console_api::delete_scan),
+        )
+        .route("/api/v1/reports/{id}", get(console_api::get_report))
+        .route(
+            "/api/v1/profiles",
+            get(console_api::list_profiles).post(console_api::create_profile),
+        )
+        .route(
+            "/api/v1/profiles/{id}",
+            get(console_api::get_profile)
+                .put(console_api::update_profile)
+                .delete(console_api::delete_profile),
+        )
+        .route(
+            "/api/v1/target-groups",
+            get(console_api::list_target_groups).post(console_api::create_target_group),
+        )
+        .route(
+            "/api/v1/target-groups/{id}",
+            put(console_api::update_target_group).delete(console_api::delete_target_group),
+        )
+        .route(
+            "/api/v1/nse/scripts",
+            get(console_api::list_nse_scripts).post(console_api::save_nse_script),
+        )
+        .route(
+            "/api/v1/nse/scripts/{id}",
+            get(console_api::get_nse_script)
+                .put(console_api::update_nse_script)
+                .delete(console_api::delete_nse_script),
+        )
+        .route("/api/v1/nse/run", post(console_api::run_nse_script))
+        .route("/api/v1/ai/status", get(console_api::ai_status))
+        .route(
+            "/api/v1/ai/provider",
+            get(console_api::ai_provider).put(console_api::update_ai_provider),
+        )
+        .route(
+            "/api/v1/ai/key",
+            post(console_api::save_ai_key).delete(console_api::delete_ai_key),
+        )
+        .route("/api/v1/ai/test", post(console_api::test_ai_provider))
+        .route("/api/v1/ai/models", get(console_api::ai_models))
+        .route(
+            "/api/v1/ai/conversations",
+            get(console_api::list_conversations).post(console_api::create_conversation),
+        )
+        .route(
+            "/api/v1/ai/conversations/{id}",
+            get(console_api::get_conversation)
+                .patch(console_api::rename_conversation)
+                .delete(console_api::delete_conversation),
+        )
+        .route(
+            "/api/v1/ai/conversations/{id}/messages",
+            get(console_api::list_messages).post(console_api::send_message),
+        )
+        .route(
+            "/api/v1/ai/data",
+            axum::routing::delete(console_api::delete_ai_data),
+        )
         .route("/api/v1/system/shutdown", post(api::shutdown))
         .route("/ws", get(ws::ws_handler))
         .route("/", get(assets::serve_index))
@@ -383,6 +480,7 @@ mod tests {
                 config_path: self.config_path.clone(),
                 runtime_path: self.runtime_path.clone(),
                 version: "test".to_owned(),
+                nse_scripts_dir: Some(self.dir.join("nse")),
             }
         }
     }
@@ -841,7 +939,7 @@ mod tests {
         )
         .await;
         assert_eq!(storage.status, 200);
-        assert!(storage.body.contains("\"schema_version\":2"));
+        assert!(storage.body.contains("\"schema_version\":3"));
 
         let shutdown = shutdown_server(port, &token).await;
         assert_eq!(shutdown.status, 200);

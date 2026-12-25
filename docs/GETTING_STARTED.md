@@ -43,7 +43,7 @@ $env:RO0T_REQUIRE_CONSOLE = "1"
 cargo build --release -p ro0t_cli --bin ro0t
 ```
 
-Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`. La variable `RO0T_REQUIRE_CONSOLE=1` fait échouer la compilation si `web/console/dist` est absent ; sans elle, un HTML de repli est embarqué (la console locale affiche alors « interface non compilée »). Le paquet npm publié `0.1.6` ne contient pas encore la console Phase 1 (celle-ci est intégrée à la branche `main`, pas encore publiée).
+Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`. La variable `RO0T_REQUIRE_CONSOLE=1` fait échouer la compilation si `web/console/dist` est absent ; sans elle, un HTML de repli est embarqué (la console locale affiche alors « interface non compilée »). Le paquet npm publié `0.1.6` ne contient pas encore la console v1.0 (Lots 1 à 7), intégrée à la branche `main` mais pas encore publiée.
 
 ## Diagnostic et interfaces locales
 
@@ -110,16 +110,16 @@ Remplacez `SCAN_UUID` par l'identifiant affiché à la fin du scan. Un rapport n
 .\target\release\ro0t.exe dashboard
 ```
 
-La console s'ouvre dans le navigateur sur `http://127.0.0.1:3000` avec un jeton de session dans le fragment d'URL. Elle reste au premier plan ; laissez le terminal ouvert. Options : `--port 5000` pour un autre port (`0` = port éphémère) et `--no-open` pour ne pas ouvrir le navigateur. Si un port est occupé, Ro0t bascule sur le suivant.
+La console s'ouvre dans le navigateur sur `http://127.0.0.1:3000` avec un jeton de session dans le fragment d'URL. Le service démarre en arrière-plan (icône tray sous Windows) : vous pouvez fermer le terminal et le navigateur, le service et les scans actifs continuent ; relancer `ro0t dashboard` rouvre le tableau de bord sur l'instance existante. Options : `--port 5000` pour un autre port (`0` = port éphémère) et `--no-open` pour ne pas ouvrir le navigateur. Si un port est occupé, Ro0t bascule sur le suivant.
 
-Pour arrêter proprement la console depuis un autre terminal :
+Pour arrêter proprement le service depuis un terminal :
 
 ```powershell
 .\target\release\ro0t.exe stop
 .\target\release\ro0t.exe stop --force
 ```
 
-`stop` sans `--force` est refusé tant que des tâches sont actives ; `--force` les annule. Le bouton « Quitter Ro0t » de l'interface et Ctrl+C dans le terminal arrêtent aussi la console. La console écoute uniquement `127.0.0.1` et ne sonde que le loopback ; les modules Phase 2/3 (découverte réseau, services, hôtes, Assistant IA, Fournisseurs IA) sont des pages de présentation. Guide dédié : [CONSOLE.md](CONSOLE.md).
+`stop` sans `--force` est refusé tant que des tâches sont actives ; `--force` les annule. Le menu tray → « Quitter Ro0t » et le bouton « Quitter Ro0t » de l'interface demandent confirmation en listant les scans actifs. La console écoute uniquement `127.0.0.1` ; les cibles sont loopback par défaut et le LAN privé n'est accepté qu'avec un opt-in explicite (`allow_lan=true` + `confirm_authorized=true`) ; les cibles publiques sont refusées. Les 14 modules (dont découverte réseau, hôtes, services, NSE, constructeur de scans, Ro0t AI Hub, fournisseurs IA) sont fonctionnels ; la clé IA est stockée chiffrée côté backend. L'autostart optionnel se gère avec `ro0t autostart` ou dans **Paramètres**. Guide dédié : [CONSOLE.md](CONSOLE.md).
 
 ## Interface interactive, configuration et IA
 
@@ -137,6 +137,6 @@ Pour arrêter proprement la console depuis un autre terminal :
 
 ## Fichiers locaux
 
-La configuration (`config.toml`) et la base (`roothacker.db`) sont dans le répertoire de données utilisateur `Ro0t_CLI` (Windows `%LOCALAPPDATA%`, Linux `$XDG_DATA_HOME` ou `~/.local/share`). Surcharges : `RO0T_CLI_CONFIG_PATH`, `RO0T_CLI_DB_PATH` et `RO0T_CONSOLE_RUNTIME_PATH` (fichier `console-runtime.json` de la console). La console fait passer SQLite en schéma v2 (`console_jobs`, `console_preferences`).
+La configuration (`config.toml`) et la base (`roothacker.db`) sont dans le répertoire de données utilisateur `Ro0t_CLI` (Windows `%LOCALAPPDATA%`, Linux `$XDG_DATA_HOME` ou `~/.local/share`). Surcharges : `RO0T_CLI_CONFIG_PATH`, `RO0T_CLI_DB_PATH` et `RO0T_CONSOLE_RUNTIME_PATH` (fichier `console-runtime.json` de la console). La console fait passer SQLite en schéma v3 (`scan_results`, `scan_profiles`, `target_groups`, `conversations`, `messages`, `ai_providers`, en plus des tables v1/v2) et ajoute `audit.jsonl`, le coffre IA chiffré et les scripts NSE personnalisés.
 
 Les exports de rapports sont décrits dans [REPORTS.md](./REPORTS.md), la base dans [DATABASE.md](./DATABASE.md), la console dans [CONSOLE.md](./CONSOLE.md), et l'ensemble des commandes dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md) et [CLI_REFERENCE.md](CLI_REFERENCE.md).

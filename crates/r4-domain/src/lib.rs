@@ -1,5 +1,12 @@
 //! Shared serializable models and validation for application plans.
 
+pub mod console;
+
+pub use console::{
+    HostScan, ScanJobConfig, ScanJobRequest, ScanOutcome, ScanValidationError,
+    validate_scan_request,
+};
+
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fmt, net::IpAddr, str::FromStr};
@@ -287,6 +294,12 @@ pub enum ScanEventKind {
     },
     ScanCancelled {
         completed_ports: usize,
+    },
+    /// Coarse-grained progress reported by multi-host / multi-stage jobs.
+    Progress {
+        completed: usize,
+        total: usize,
+        message: Option<String>,
     },
 }
 

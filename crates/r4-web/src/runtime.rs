@@ -103,6 +103,26 @@ pub(crate) fn remove_runtime_if_owned(path: &Path, instance_id: Uuid) {
     }
 }
 
+/// Return the live console instance described by `runtime_path`, if any.
+///
+/// A missing, unreadable, or stale runtime file is reported as `None`; the caller
+/// can then start a fresh instance.
+pub async fn running_instance(runtime_path: &Path) -> Result<Option<RuntimeFile>, RuntimeError> {
+    let runtime = match RuntimeFile::read(runtime_path) {
+        Ok(runtime) => runtime,
+        Err(RuntimeError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    if runtime_instance_alive(&runtime).await {
+        Ok(Some(runtime))
+    } else {
+        remove_runtime_if_owned(runtime_path, runtime.instance_id);
+        Ok(None)
+    }
+}
+
 /// Result of requesting the local console to stop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StopOutcome {

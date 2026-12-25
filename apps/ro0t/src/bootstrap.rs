@@ -1,6 +1,8 @@
 use anyhow::{Context, bail};
 use clap::Parser;
-use r4_cli::{AiAction, Cli, Commands, DiscoverKind, ProfileArg, ReportFormatArg, ScanKind};
+use r4_cli::{
+    AiAction, AutostartAction, Cli, Commands, DiscoverKind, ProfileArg, ReportFormatArg, ScanKind,
+};
 use r4_common::{AppConfig, CONFIG_KEYS};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
 use r4_domain::{
@@ -20,8 +22,10 @@ use r4_tui::{MenuAction, prompt_menu, render_welcome};
 use std::{
     io::{self, IsTerminal, Write},
     net::IpAddr,
-    path::PathBuf,
-    process::{Command, Stdio},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::Arc,
+    time::Duration,
 };
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
@@ -173,6 +177,8 @@ pub async fn run() -> anyhow::Result<()> {
         Commands::Tui => run_tui().await,
         Commands::Dashboard { port, no_open } => run_dashboard(port, no_open).await,
         Commands::Stop { force } => stop_console(force).await,
+        Commands::Autostart { action } => run_autostart(action),
+        Commands::Serve { port } => run_serve(port).await,
         Commands::Config { key, value } => manage_config(key, value),
         Commands::Ai {
             action,
@@ -183,61 +189,262 @@ pub async fn run() -> anyhow::Result<()> {
 }
 
 async fn run_dashboard(port: u16, no_open: bool) -> anyhow::Result<()> {
+    let runtime_path = console_runtime_path()?;
+    if let Some(existing) = r4_web::running_instance(&runtime_path)
+        .await
+        .context("fichier d'exécution de la console illisible")?
+    {
+        let url = format!(
+            "http://127.0.0.1:{}/#ro0t_token={}",
+            existing.port, existing.token
+        );
+        print_dashboard_banner(&url, existing.port, port, true);
+        if !no_open {
+            open_console_browser(&url);
+        }
+        return Ok(());
+    }
+
+    let mut child = spawn_background_service(port)?;
+    let runtime = wait_for_service(&runtime_path, &mut child, Duration::from_secs(12))
+        .await
+        .context("impossible de démarrer le service local Ro0t")?;
+    let url = format!(
+        "http://127.0.0.1:{}/#ro0t_token={}",
+        runtime.port, runtime.token
+    );
+    print_dashboard_banner(&url, runtime.port, port, false);
+    if !no_open {
+        open_console_browser(&url);
+    }
+    Ok(())
+}
+
+fn print_dashboard_banner(url: &str, actual_port: u16, requested_port: u16, reused: bool) {
+    println!("Ro0t Security Console");
+    if reused {
+        println!("  Service  : déjà actif, instance existante réutilisée");
+    } else {
+        println!("  Service  : démarré en arrière-plan (persistant)");
+    }
+    println!("  URL      : {url}");
+    if requested_port != 0 && requested_port != actual_port {
+        println!("  Note     : port {requested_port} occupé, bascule sur {actual_port}");
+    }
+    println!("  Écoute   : 127.0.0.1:{actual_port} (loopback uniquement)");
+    if cfg!(target_os = "windows") {
+        println!("  Tray     : icône dans la zone de notification");
+        println!("             clic gauche : ouvrir le tableau de bord");
+        println!("             clic droit  : état du service, Ouvrir, Quitter Ro0t");
+    } else if cfg!(target_os = "macos") {
+        println!("  Tray     : icône tray native indisponible sur macOS (source préservée)");
+        println!("             le service reste accessible via l'URL et `ro0t stop`");
+    } else {
+        println!("  Tray     : icône tray native indisponible sur cette plateforme");
+        println!("             le service reste accessible via l'URL et `ro0t stop`");
+    }
+    println!("  Arrêt    : icône tray → « Quitter Ro0t », ou `ro0t stop`");
+    println!("  Sécurité : jeton de session requis; ne partagez pas cette URL.");
+    println!("  Note     : fermer le navigateur n'arrête ni le service ni les scans actifs.");
+    println!();
+    if reused {
+        println!("Le service était déjà en cours d'exécution.");
+    } else {
+        println!("Le service continue en arrière-plan; ce terminal peut être fermé.");
+    }
+    let _ = io::stdout().flush();
+}
+
+fn spawn_background_service(port: u16) -> anyhow::Result<Child> {
+    let executable = std::env::current_exe().context("chemin de l'exécutable ro0t introuvable")?;
+    let mut command = Command::new(executable);
+    command
+        .arg("__serve")
+        .arg("--port")
+        .arg(port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        detach_std_handles_from_children();
+        command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    command
+        .spawn()
+        .context("impossible de lancer le service local en arrière-plan")
+}
+
+#[cfg(windows)]
+fn detach_std_handles_from_children() {
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(std_handle: u32) -> *mut c_void;
+        fn SetHandleInformation(object: *mut c_void, mask: u32, flags: u32) -> i32;
+    }
+    const STD_INPUT_HANDLE: u32 = (-10i32) as u32;
+    const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
+    const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
+    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+    for id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: GetStdHandle/SetHandleInformation only inspect or update the inherit flag.
+        let handle = unsafe { GetStdHandle(id) };
+        if !handle.is_null() && handle as isize != -1 {
+            unsafe {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
+async fn wait_for_service(
+    runtime_path: &Path,
+    child: &mut Child,
+    timeout: Duration,
+) -> anyhow::Result<r4_web::RuntimeFile> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Some(runtime) = r4_web::running_instance(runtime_path)
+            .await
+            .context("fichier d'exécution de la console illisible")?
+        {
+            return Ok(runtime);
+        }
+        if let Some(status) = child.try_wait().context("suivi du service impossible")? {
+            if let Some(runtime) = r4_web::running_instance(runtime_path).await? {
+                return Ok(runtime);
+            }
+            bail!(
+                "le service local s'est arrêté immédiatement (statut {status}); consultez `ro0t doctor` ou `ro0t stop --force`"
+            );
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            bail!("le service local n'a pas répondu dans le délai imparti");
+        }
+        tokio::time::sleep(Duration::from_millis(120)).await;
+    }
+}
+
+async fn run_serve(port: u16) -> anyhow::Result<()> {
     let db_path = database_path()?;
     let config_path = config_path()?;
     let runtime_path = console_runtime_path()?;
     let options = r4_web::WebOptions {
         port,
-        db_path: db_path.clone(),
-        config_path: config_path.clone(),
-        runtime_path: runtime_path.clone(),
+        db_path,
+        config_path,
+        runtime_path,
         version: env!("CARGO_PKG_VERSION").to_owned(),
+        nse_scripts_dir: None,
     };
     let server = r4_web::launch(options)
         .await
-        .context("impossible de démarrer la console locale")?;
-    let actual_port = server.port();
-    let url = server.url_with_token();
-
-    println!("Ro0t Security Console");
-    println!("  URL      : {url}");
-    if port != 0 && port != actual_port {
-        println!("  Note     : port {port} occupé, bascule sur {actual_port}");
-    }
-    println!("  Écoute   : 127.0.0.1:{actual_port} (loopback uniquement)");
-    println!("  Base     : {}", db_path.display());
-    println!("  Config   : {}", config_path.display());
-    println!("  Runtime  : {}", runtime_path.display());
-    println!("  Arrêt    : bouton « Quitter Ro0t », `ro0t stop`, ou Ctrl+C");
-    println!("  Sécurité : jeton de session requis; ne partagez pas cette URL.");
-    println!();
-    println!("Console prête. Laissez ce terminal ouvert.");
-    let _ = io::stdout().flush();
-
-    if !no_open {
-        open_console_browser(&url);
-    }
-
+        .context("impossible de démarrer le service local")?;
     let state = server.state();
+    let initial_tray_state = r4_web::tray_snapshot(&state);
+    let snapshot_state = Arc::clone(&state);
+    let snapshot: r4_web::TraySnapshot = Arc::new(move || r4_web::tray_snapshot(&snapshot_state));
+    let open_url: r4_web::TrayOpenUrl = Arc::new(open_console_browser);
+    let mut tray = match r4_web::run_tray(initial_tray_state, snapshot, open_url) {
+        Ok(handle) => Some(handle),
+        Err(error) => {
+            tracing::warn!(%error, "icône tray indisponible; service local lancé sans icône");
+            None
+        }
+    };
     let wait = server.wait();
     tokio::pin!(wait);
-    tokio::select! {
-        signal = tokio::signal::ctrl_c() => {
-            signal.context("impossible d'écouter Ctrl+C")?;
-            println!("\nArrêt de la console demandé...");
-            if let Err(error) = state.shutdown_system(true).await {
-                eprintln!("Avertissement pendant l'arrêt: {error}");
+    loop {
+        tokio::select! {
+            result = &mut wait => {
+                stop_tray(&mut tray);
+                result.context("le serveur local s'est arrêté avec une erreur")?;
+                return Ok(());
             }
-            wait.await.context("erreur pendant l'arrêt de la console")?;
-            println!("Console arrêtée proprement.");
-            Ok(())
-        }
-        result = &mut wait => {
-            result.context("le serveur local s'est arrêté avec une erreur")?;
-            println!("Console arrêtée.");
-            Ok(())
+            signal = tokio::signal::ctrl_c() => {
+                signal.context("impossible d'écouter Ctrl+C")?;
+                let _ = state.shutdown_system(true).await;
+                let result = (&mut wait).await;
+                stop_tray(&mut tray);
+                result.context("erreur pendant l'arrêt du service local")?;
+                return Ok(());
+            }
+            event = next_tray_event(&mut tray) => {
+                match event {
+                    Some(r4_web::TrayEvent::QuitRequested { .. }) => {
+                        if let Err(error) = state.shutdown_system(true).await {
+                            tracing::warn!(%error, "arrêt après confirmation tray");
+                        }
+                        let result = (&mut wait).await;
+                        stop_tray(&mut tray);
+                        result.context("erreur pendant l'arrêt du service local")?;
+                        return Ok(());
+                    }
+                    Some(r4_web::TrayEvent::Stopped) => {
+                        if let Some(handle) = tray.take() {
+                            handle.join();
+                        }
+                    }
+                    Some(r4_web::TrayEvent::Error(message)) => {
+                        tracing::warn!(%message, "erreur de l'icône tray");
+                    }
+                    _ => {}
+                }
+            }
         }
     }
+}
+
+async fn next_tray_event(tray: &mut Option<r4_web::TrayHandle>) -> Option<r4_web::TrayEvent> {
+    match tray.as_mut() {
+        Some(handle) => handle.events.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+fn stop_tray(tray: &mut Option<r4_web::TrayHandle>) {
+    if let Some(handle) = tray.take() {
+        handle.close();
+        handle.join();
+    }
+}
+
+fn run_autostart(action: AutostartAction) -> anyhow::Result<()> {
+    let status = match action {
+        AutostartAction::Enable => r4_web::set_autostart_enabled(true),
+        AutostartAction::Disable => r4_web::set_autostart_enabled(false),
+        AutostartAction::Status => Ok(r4_web::autostart_status()),
+    }
+    .map_err(|error| anyhow::anyhow!(error))?;
+    println!(
+        "Démarrage automatique : {}",
+        if status.enabled {
+            "activé"
+        } else {
+            "désactivé"
+        }
+    );
+    println!(
+        "  Prise en charge : {}",
+        if status.supported { "oui" } else { "non" }
+    );
+    println!("  Mécanisme       : {}", status.mechanism);
+    if !status.location.is_empty() {
+        println!("  Emplacement     : {}", status.location);
+    }
+    println!("  Note            : {}", status.note);
+    Ok(())
 }
 
 async fn stop_console(force: bool) -> anyhow::Result<()> {
@@ -501,6 +708,38 @@ fn doctor() -> anyhow::Result<()> {
         Some("menu-based terminal interface covering loopback engines and history".to_owned()),
     );
     println!();
+    println!("CONSOLE & SERVICE LOCAL");
+    print_line(
+        "Local web console",
+        CapabilityStatus::Implemented,
+        Some(
+            "Axum on 127.0.0.1 only, per-launch token, Host/Origin checks, HTTP/WS, SQLite"
+                .to_owned(),
+        ),
+    );
+    print_line(
+        "Persistent service & tray",
+        if cfg!(target_os = "windows") {
+            CapabilityStatus::Implemented
+        } else {
+            CapabilityStatus::Unavailable
+        },
+        Some(
+            "`ro0t dashboard` launches detached service; native tray icon on Windows only"
+                .to_owned(),
+        ),
+    );
+    print_line(
+        "NSE scripts (controlled subset)",
+        CapabilityStatus::Implemented,
+        Some("sandboxed Lua 5.4 subset, built-in and custom scripts, loopback execution; not full Nmap NSE".to_owned()),
+    );
+    print_line(
+        "Raw socket scan methods",
+        CapabilityStatus::NotImplemented,
+        Some("SYN/ACK/Window/FIN/NULL/Xmas/Maimon/SCTP/IP raw recognized and refused".to_owned()),
+    );
+    println!();
     println!("AI");
     let config = load_config().unwrap_or_default();
     let has_key = has_nvidia_api_key();
@@ -688,6 +927,15 @@ async fn run_tcp_scan(
                 ScanEventKind::ScanCancelled { completed_ports } => {
                     println!("Scan annulé: {completed_ports} résultat(s) obtenu(s)");
                 }
+                ScanEventKind::Progress {
+                    completed,
+                    total,
+                    message,
+                } => {
+                    if let Some(message) = message {
+                        println!("[{completed}/{total}] {message}");
+                    }
+                }
             }
         }
     });
@@ -839,6 +1087,10 @@ fn export_report(scan_id: Uuid, format: ReportFormatArg, output: PathBuf) -> any
         ReportFormatArg::Json => ReportFormat::Json,
         ReportFormatArg::Text => ReportFormat::Text,
         ReportFormatArg::Html => ReportFormat::Html,
+        ReportFormatArg::Xml => ReportFormat::Xml,
+        ReportFormatArg::Normal => ReportFormat::Normal,
+        ReportFormatArg::Grepable => ReportFormat::Grepable,
+        ReportFormatArg::Csv => ReportFormat::Csv,
     };
     let path = write_new(&scan, format, &output)?;
     println!("Rapport créé : {}", path.display());
@@ -1749,11 +2001,15 @@ fn tui_inspect_scan() -> anyhow::Result<()> {
 fn tui_export_report() -> anyhow::Result<()> {
     let id_raw = read_line_prompt("Scan ID (UUID) : ")?;
     let scan_id: Uuid = id_raw.parse().context("Scan ID invalide")?;
-    let format_raw = read_line_prompt("Format [text/json/html] (text) : ")?;
+    let format_raw = read_line_prompt("Format [text/json/html/xml/normal/grepable/csv] (text) : ")?;
     let format = match format_raw.to_ascii_lowercase().as_str() {
         "" | "text" | "txt" => ReportFormatArg::Text,
         "json" => ReportFormatArg::Json,
         "html" => ReportFormatArg::Html,
+        "xml" => ReportFormatArg::Xml,
+        "normal" | "nmap" => ReportFormatArg::Normal,
+        "grepable" | "gnmap" => ReportFormatArg::Grepable,
+        "csv" => ReportFormatArg::Csv,
         other => bail!("format invalide : {other}"),
     };
     let output_raw = read_line_prompt("Chemin du fichier de sortie : ")?;

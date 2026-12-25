@@ -19,6 +19,7 @@ import {
   profileLabel,
   scanStateLabel,
   shortId,
+  targetLabel,
   truncatePorts,
 } from '../lib/format';
 import { Link } from '../lib/router';
@@ -198,9 +199,10 @@ export function PortScannerPage() {
   return (
     <div className="space-y-6">
       <InfoBanner tone="mint">
-        <span className="font-medium">Phase 1 — périmètre strictement loopback.</span> Les cibles
-        autorisées sont 127.0.0.0/8, ::1 et <code className="mono">localhost</code>. Toute autre
-        adresse est refusée par le backend avant toute sonde réseau.
+        <span className="font-medium">Périmètre loopback par défaut.</span> Les cibles autorisées
+        ici sont 127.0.0.0/8, ::1 et <code className="mono">localhost</code>. Toute autre adresse
+        est refusée par le backend avant toute sonde réseau ; l’ouverture opt-in au réseau privé
+        autorisé se fait dans le Scanner réseau ou le Constructeur de scans.
       </InfoBanner>
 
       {createdJob && (
@@ -219,7 +221,7 @@ export function PortScannerPage() {
                   confiée au gestionnaire central
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-muted">
-                  Cible {String(createdJob.config.target ?? '—')} ·{' '}
+                  Cible {targetLabel(createdJob)} ·{' '}
                   {profileLabel(String(createdJob.config.profile ?? ''))} ·{' '}
                   {createdJob.config.ports?.length ?? 0} ports. La progression continue en
                   arrière-plan, même si vous quittez cette page.
@@ -299,7 +301,7 @@ export function PortScannerPage() {
               ))}
             </div>
             <p id="scan-target-hint" className="mt-2 text-xs leading-relaxed text-muted">
-              Seules les adresses loopback (127.0.0.0/8 et ::1) sont autorisées en Phase 1.
+              Seules les adresses loopback (127.0.0.0/8 et ::1) sont autorisées dans ce formulaire rapide.
             </p>
           </div>
 

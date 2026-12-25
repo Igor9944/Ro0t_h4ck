@@ -5,45 +5,51 @@ fn run_ro0t(args: &[&str]) -> std::process::Output {
         .expect("run ro0t")
 }
 
-struct ChildGuard(std::process::Child);
+struct ServiceGuard {
+    envs: Vec<(&'static str, std::path::PathBuf)>,
+    armed: bool,
+}
 
-impl Drop for ChildGuard {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+impl ServiceGuard {
+    fn new(dir: &std::path::Path) -> Self {
+        Self {
+            envs: vec![
+                ("RO0T_CLI_DB_PATH", dir.join("console.sqlite3")),
+                ("RO0T_CLI_CONFIG_PATH", dir.join("config.toml")),
+                (
+                    "RO0T_CONSOLE_RUNTIME_PATH",
+                    dir.join("console-runtime.json"),
+                ),
+            ],
+            armed: true,
+        }
+    }
+
+    fn run(&self, args: &[&str]) -> std::process::Output {
+        use std::process::Command;
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ro0t"));
+        command.args(args);
+        for (key, value) in &self.envs {
+            command.env(key, value);
+        }
+        command.output().expect("run ro0t command")
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
     }
 }
 
-fn read_stream(
-    stream: impl std::io::Read + Send + 'static,
-) -> (
-    std::sync::Arc<std::sync::Mutex<String>>,
-    std::thread::JoinHandle<()>,
-) {
-    let buffer = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-    let sink = std::sync::Arc::clone(&buffer);
-    let handle = std::thread::spawn(move || {
-        use std::io::BufRead;
-        let reader = std::io::BufReader::new(stream);
-        for line in reader.lines() {
-            let Ok(line) = line else {
-                break;
-            };
-            let mut text = sink.lock().unwrap_or_else(|error| error.into_inner());
-            text.push_str(&line);
-            text.push('\n');
+impl Drop for ServiceGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = self.run(&["stop", "--force"]);
         }
-    });
-    (buffer, handle)
+    }
 }
 
 #[test]
-fn dashboard_runs_on_loopback_and_stop_command_shuts_it_down() {
-    use std::{
-        process::{Command, Stdio},
-        time::{Duration, Instant},
-    };
-
+fn dashboard_starts_a_persistent_service_and_stop_shuts_it_down() {
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -53,51 +59,34 @@ fn dashboard_runs_on_loopback_and_stop_command_shuts_it_down() {
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
+    let mut guard = ServiceGuard::new(&dir);
     let runtime_path = dir.join("console-runtime.json");
-    let envs = [
-        ("RO0T_CLI_DB_PATH", dir.join("console.sqlite3")),
-        ("RO0T_CLI_CONFIG_PATH", dir.join("config.toml")),
-        ("RO0T_CONSOLE_RUNTIME_PATH", runtime_path.clone()),
-    ];
 
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ro0t"));
-    command
-        .args(["dashboard", "--port", "0", "--no-open"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, value) in &envs {
-        command.env(key, value);
-    }
-    let child = command.spawn().expect("spawn ro0t dashboard");
-    let mut guard = ChildGuard(child);
-    let (stdout, stdout_reader) = read_stream(guard.0.stdout.take().unwrap());
-    let (stderr, stderr_reader) = read_stream(guard.0.stderr.take().unwrap());
-
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let url = loop {
-        let ready_url = {
-            let text = stdout.lock().unwrap_or_else(|error| error.into_inner());
-            if text.contains("Console prête") {
-                text.split_whitespace()
-                    .find(|token| token.starts_with("http://127.0.0.1:"))
-                    .map(str::to_owned)
-            } else {
-                None
-            }
-        };
-        if let Some(url) = ready_url {
-            break url;
-        }
-        if Instant::now() >= deadline {
-            panic!(
-                "dashboard did not become ready; stdout={:?} stderr={:?}",
-                *stdout.lock().unwrap_or_else(|error| error.into_inner()),
-                *stderr.lock().unwrap_or_else(|error| error.into_inner())
-            );
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
+    let dashboard = guard.run(&["dashboard", "--port", "0", "--no-open"]);
+    assert!(
+        dashboard.status.success(),
+        "dashboard failed: {}",
+        String::from_utf8_lossy(&dashboard.stderr)
+    );
+    let stdout_text = String::from_utf8_lossy(&dashboard.stdout);
+    assert!(
+        stdout_text.contains("démarré en arrière-plan (persistant)"),
+        "stdout: {stdout_text}"
+    );
+    assert!(
+        stdout_text.contains("fermer le navigateur n'arrête ni le service ni les scans actifs"),
+        "stdout: {stdout_text}"
+    );
+    assert!(
+        stdout_text.contains("ce terminal peut être fermé"),
+        "stdout: {stdout_text}"
+    );
+    let url = stdout_text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("URL      : "))
+        .expect("dashboard URL line")
+        .trim()
+        .to_owned();
 
     let (port, token) = url
         .strip_prefix("http://127.0.0.1:")
@@ -112,12 +101,19 @@ fn dashboard_runs_on_loopback_and_stop_command_shuts_it_down() {
     assert_eq!(runtime["port"], u64::from(port));
     assert_eq!(runtime["token"], token);
 
-    let mut stop_command = Command::new(env!("CARGO_BIN_EXE_ro0t"));
-    stop_command.arg("stop");
-    for (key, value) in &envs {
-        stop_command.env(key, value);
-    }
-    let stop = stop_command.output().expect("run ro0t stop");
+    let reused = guard.run(&["dashboard", "--port", "0", "--no-open"]);
+    assert!(reused.status.success());
+    let reused_stdout = String::from_utf8_lossy(&reused.stdout);
+    assert!(
+        reused_stdout.contains("déjà actif, instance existante réutilisée"),
+        "reused stdout: {reused_stdout}"
+    );
+    assert!(
+        reused_stdout.contains(&format!("http://127.0.0.1:{port}/#ro0t_token={token}")),
+        "reused stdout: {reused_stdout}"
+    );
+
+    let stop = guard.run(&["stop"]);
     assert!(
         stop.status.success(),
         "stop failed: {}",
@@ -128,45 +124,16 @@ fn dashboard_runs_on_loopback_and_stop_command_shuts_it_down() {
         stop_stdout.contains(&format!("Console Ro0t arrêtée (port {port})")),
         "stop stdout: {stop_stdout}"
     );
-
-    let status = loop {
-        if let Some(status) = guard.0.try_wait().expect("wait dashboard") {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            panic!(
-                "dashboard did not exit after stop; stdout={:?} stderr={:?}",
-                *stdout.lock().unwrap_or_else(|error| error.into_inner()),
-                *stderr.lock().unwrap_or_else(|error| error.into_inner())
-            );
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    };
-    assert!(status.success(), "dashboard exited with {status:?}");
-    stdout_reader.join().unwrap();
-    stderr_reader.join().unwrap();
-    let stdout_text = stdout
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clone();
-    assert!(
-        stdout_text.contains("Console prête"),
-        "stdout: {stdout_text}"
-    );
-    assert!(
-        stdout_text.contains("Console arrêtée."),
-        "stdout: {stdout_text}"
-    );
     assert!(!runtime_path.exists(), "runtime file must be removed");
 
-    let second_stop = stop_command.output().expect("run second ro0t stop");
+    let second_stop = guard.run(&["stop"]);
     assert!(second_stop.status.success());
     let second_stdout = String::from_utf8_lossy(&second_stop.stdout);
     assert!(
         second_stdout.contains("Aucune console Ro0t à arrêter"),
         "second stop stdout: {second_stdout}"
     );
-
+    guard.disarm();
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -88,18 +88,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                             aria-hidden="true"
                           />
                           <span className="flex-1 truncate font-medium">{item.label}</span>
-                          {item.soon && (
-                            <span
-                              className={cx(
-                                'rounded-md border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide',
-                                active
-                                  ? 'border-mint/25 text-mint/80'
-                                  : 'border-line-strong text-faint',
-                              )}
-                            >
-                              {item.soon === 'Phase 2' ? 'P2' : 'P3'}
-                            </span>
-                          )}
                           {item.to === '/jobs' && activeJobs > 0 && (
                             <span className="flex min-w-5 items-center justify-center rounded-full bg-mint px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#03110c]">
                               {activeJobs}
@@ -281,22 +269,19 @@ export function Layout({ children }: { children: ReactNode }) {
         </main>
 
         <footer className="border-t border-line/70 px-4 py-4 text-center text-[11px] text-faint sm:px-6 lg:px-8">
-          Ro0t Security Console · Phase 1 · API locale protégée par jeton · {status?.scan_policy === 'loopback_only' ? 'Sondes loopback uniquement' : 'Politique loopback'}
+          Ro0t Security Console · v{status?.version ?? '1.0'} · API locale protégée par jeton · {status?.scan_policy === 'loopback_only' ? 'Sondes loopback par défaut' : 'Politique contrôlée'}
         </footer>
       </div>
 
       <button
         type="button"
-        onClick={() => navigate('/assistant')}
+        onClick={() => navigate('/ai-hub')}
         className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full border border-mint/35 bg-panel-strong/95 px-3.5 py-3 text-sm font-medium text-mint shadow-glow backdrop-blur transition hover:border-mint/70 hover:bg-elevated"
-        title="Assistant IA — disponible en Phase 3"
-        aria-label="Ouvrir l’Assistant IA (Phase 3)"
+        title="Ouvrir le Ro0t AI Hub"
+        aria-label="Ouvrir le Ro0t AI Hub"
       >
         <Bot className="size-4.5" aria-hidden="true" />
-        <span className="hidden sm:inline">Assistant IA</span>
-        <span className="rounded-md border border-mint/25 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-mint/80">
-          P3
-        </span>
+        <span className="hidden sm:inline">AI Hub</span>
       </button>
 
       <QuitDialog open={quitOpen} onClose={() => setQuitOpen(false)} />

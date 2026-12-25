@@ -20,11 +20,14 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
 | Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
 | Mise à jour automatique au lancement (lanceur npm) | IMPLEMENTED | VERIFIED | VERIFIED (tests npm CI, E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
-| Console locale — backend, API, tâches (Phase 1) | IMPLEMENTED | TESTED | NOT TESTED (CI à revalider) | VERIFIED (local) | NOT TESTED |
-| Console locale — interface React embarquée (Phase 1) | IMPLEMENTED | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
+| Console locale — backend, API, tâches, IA, NSE (v1.0, Lots 1 à 7) | IMPLEMENTED | TESTED | NOT TESTED (CI à revalider) | VERIFIED (local) | NOT TESTED |
+| Console locale — interface React embarquée (v1.0) | IMPLEMENTED | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
+| Console — service détaché, `stop`, autostart | IMPLEMENTED | TESTED (partiel) | NOT TESTED (fichier XDG non testé) | VERIFIED (local) | NOT TESTED |
+| Console — icône tray native | PARTIAL (Windows natif ; repli sans icône ailleurs) | TESTED (unitaire, clic réel non automatisé) | NOT IMPLEMENTED (repli) | VERIFIED (local) | NOT IMPLEMENTED (repli, source préservée) |
 | CI / release — assets console embarqués | PARTIAL | TESTED | NOT TESTED (workflow non exécuté) | NOT TESTED (workflow non exécuté) | NOT DISTRIBUTED |
 | Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
-| Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Découverte active du LAN (ARP/ICMP/SYN) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Découverte d'hôtes console (`host_discovery`) | PARTIAL (sonde TCP Connect sur 22/80/443/445/3389 ; LAN privé uniquement en opt-in explicite, pas de découverte brute) | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
 | SYN/ACK/FIN/NULL/Xmas (paquets bruts) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Capture de paquets | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Base CVE / traceroute | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -51,23 +54,34 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   : `ro0t --version`, `--help`, `doctor`, `scan` (port local ouvert), `where.exe ro0t` ;
 - désinstallation npm vérifiée.
 
-### Console locale (Phase 1) — Windows x64 vérifié localement
+### Console locale (v1.0, Lots 1 à 7) — Windows x64 vérifié localement
 
 - `npm run build` dans `web/console` (TypeScript `tsc --noEmit` + Vite) puis
   compilation du binaire avec `RO0T_REQUIRE_CONSOLE=1` (assets embarqués) ;
-- tests `r4-web` et `r4-jobs` exécutés localement dans `cargo test --workspace` :
-  démarrage loopback et arrêt propre, refus `Host`/`Origin`/jeton, plan
-  confirmé → tâche → scan/rapport, refus non-loopback et réglages invalides,
-  bascule de port si occupé, `ro0t stop`, refus d'une seconde instance,
-  reprise des tâches inachevées, limite de 2 tâches actives, annulation en
-  file, arrêt avec/sans `force` ;
-- vérifications manuelles de l'interface (connexion par jeton, Accueil,
-  Scanner de ports, Tâches, Historique des scans, Rapports, Paramètres,
-  Stockage local, bouton « Quitter Ro0t », pages Phase 2/3 en présentation) ;
-- limite : l'envoi programmable de Ctrl+C sous Windows n'a pas pu être vérifié
-  dans l'environnement de test ; l'arrêt a été validé via `ro0t stop` et
-  l'interface. Sous Windows, les ports fermés expirent souvent au lieu d'être
-  refusés immédiatement (comportement normal).
+- `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` et
+  `cargo test --workspace` : **131 tests** réussis localement sous Windows
+  (dont 11 tests unitaires `r4-web` et 6 tests d'intégration
+  `crates/r4-web/tests/console_api.rs` couvrant capacités, profils/groupes,
+  historique/comparaison/rapports, NSE, coffre de clé IA et chat IA avec
+  fournisseur mock local) ;
+- tests de cycle de vie : démarrage loopback et arrêt propre, refus
+  `Host`/`Origin`/jeton, plan confirmé → tâche → scan/rapport, refus
+  non-loopback et opt-in LAN explicite, réglages invalides, bascule de port si
+  occupé, `ro0t stop`, refus d'une seconde instance, reprise des tâches
+  inachevées, limite de 2 tâches actives, annulation en file, arrêt
+  avec/sans `force`, autostart en lecture seule (`status`), tray (tooltip,
+  lignes d'état, texte de confirmation) ;
+- parcours UI rejoué manuellement dans Chrome headless (2026-12-25 : 15 routes
+  sans erreur console, scan loopback en 2 étapes, tâche, historique, rapports
+  texte/CSV/HTML, NSE intégré, AI Hub hors ligne) ;
+- **non vérifié / limites** : pas de test E2E navigateur automatisé ni de
+  clic réel sur l'icône tray ; aucun appel réel au fournisseur NVIDIA (tests
+  avec fournisseur mock local) ; aucune mutation réelle de l'autostart dans
+  les tests ; icône tray native Windows uniquement (repli sans icône sous
+  Linux/macOS, source préservée) ; l'envoi programmable de Ctrl+C sous Windows
+  n'a pas pu être vérifié dans l'environnement de test (arrêt validé via
+  `ro0t stop` et la confirmation tray/interface) ; sous Windows, les ports
+  fermés expirent souvent au lieu d'être refusés immédiatement.
 
 ## Statut vérifié via GitHub Actions
 
@@ -90,11 +104,12 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   (`0.1.5 → 0.1.6`, marqueur installé simulé en `0.1.5`). Le mécanisme est livré
   à partir de `0.1.6` ; les installations antérieures nécessitent une dernière
   mise à jour npm manuelle.
-- **Console locale (Phase 1)** : les workflows `ci.yml` et `release.yml` ont été
-  mis à jour pour installer Node.js 24, compiler `web/console` et exiger les
-  assets embarqués (`RO0T_REQUIRE_CONSOLE=1`). Ces modifications n'ont pas
-  encore été exécutées sur GitHub Actions et aucune release ni publication npm
-  n'a été faite pour la Phase 1.
+- **Console locale (v1.0, Lots 1 à 7)** : les workflows `ci.yml` et `release.yml`
+  installent Node.js 24, compilent `web/console` et exigent les assets
+  embarqués (`RO0T_REQUIRE_CONSOLE=1`). Les validations des Lots 1 à 7
+  (formatage, Clippy, 131 tests, build frontend) ont été exécutées localement
+  sous Windows le 2026-12-25 ; elles n'ont pas été rejouées sur GitHub Actions
+  et aucune release ni publication npm n'a été faite pour la console v1.0.
 
 ## Limites des autres plateformes
 

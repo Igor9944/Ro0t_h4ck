@@ -3,16 +3,23 @@ import {
   Bot,
   KeyRound,
   Lock,
+  Power,
   RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useConsole } from '../context/ConsoleContext';
-import { errorMessage, getSettings, updateSettings } from '../lib/api';
+import {
+  errorMessage,
+  getAutostart,
+  getSettings,
+  setAutostart,
+  updateSettings,
+} from '../lib/api';
 import { Link } from '../lib/router';
 import { CopyButton, ErrorBanner, InfoBanner, Pill, Spinner } from '../components/ui';
-import type { SettingsResponse, SettingsView } from '../types';
+import type { AutostartView, SettingsResponse, SettingsView } from '../types';
 
 interface SettingsForm {
   default_profile: string;
@@ -53,6 +60,39 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [autostart, setAutostartState] = useState<AutostartView | null>(null);
+  const [autostartError, setAutostartError] = useState<string | null>(null);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setAutostartError(null);
+    getAutostart()
+      .then((view) => {
+        if (active) setAutostartState(view);
+      })
+      .catch((error: unknown) => {
+        if (active) setAutostartError(errorMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadToken]);
+
+  const toggleAutostart = async () => {
+    if (!autostart || autostartBusy) return;
+    setAutostartBusy(true);
+    setAutostartError(null);
+    try {
+      const view = await setAutostart(!autostart.enabled);
+      setAutostartState(view);
+      notify('success', view.enabled ? 'Démarrage automatique activé.' : 'Démarrage automatique désactivé.');
+    } catch (error) {
+      setAutostartError(errorMessage(error));
+    } finally {
+      setAutostartBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -361,11 +401,15 @@ export function SettingsPage() {
               <div>
                 <h2 className="text-base font-semibold text-ink">Intelligence artificielle</h2>
                 <p className="mt-0.5 text-sm text-muted">
-                  Configuration héritée en lecture seule — l’AI Hub complet arrive en Phase 3.
+                  Fournisseur, clé API côté backend et politique de contexte sont gérés dans les
+                  modules IA dédiés.
                 </p>
               </div>
             </div>
-            <Pill tone="info">Phase 3</Pill>
+            <Link to="/ai-providers" className="btn-sm btn-secondary">
+              <KeyRound className="size-3.5" aria-hidden="true" />
+              Gérer le fournisseur
+            </Link>
           </div>
 
           <dl className="grid gap-3 sm:grid-cols-2">
@@ -398,22 +442,79 @@ export function SettingsPage() {
           <div className="flex items-start gap-2.5 rounded-xl border border-mint/25 bg-mint/10 px-4 py-3 text-xs leading-relaxed text-mint/90">
             <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Les fournisseurs IA (NVIDIA en priorité), les clés API et les modèles seront gérés en
-              Phase 3 exclusivement côté backend : aucune clé ne sera exposée au navigateur ni
-              écrite dans les journaux, et l’assistant ne pourra lancer aucun scan ni action
-              système.
+              Les fournisseurs IA (NVIDIA en priorité), les clés API et les modèles découverts sont
+              gérés exclusivement côté backend : aucune clé n’est exposée au navigateur ni écrite
+              dans les journaux, et l’assistant ne peut lancer aucun scan ni action système. Le
+              contexte de scan n’est envoyé qu’après activation explicite dans le Ro0t AI Hub.
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/ai-providers" className="btn-sm btn-secondary">
               <KeyRound className="size-3.5" aria-hidden="true" />
-              Fournisseurs IA (Phase 3)
+              Fournisseurs IA
             </Link>
-            <Link to="/assistant" className="btn-sm btn-ghost">
-              Assistant IA (Phase 3)
+            <Link to="/ai-hub" className="btn-sm btn-ghost">
+              Ouvrir le Ro0t AI Hub
             </Link>
           </div>
+        </section>
+      )}
+
+      {saved && (
+        <section className="card space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-elevated text-mint">
+                <Power className="size-4.5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-ink">Démarrage automatique du service</h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Optionnel : lance le service local de la console à l’ouverture de session.
+                </p>
+              </div>
+            </div>
+            {autostart && (
+              <Pill tone={!autostart.supported ? 'muted' : autostart.enabled ? 'mint' : 'info'} dot>
+                {!autostart.supported ? 'Non pris en charge' : autostart.enabled ? 'Activé' : 'Désactivé'}
+              </Pill>
+            )}
+          </div>
+
+          {autostartError && <ErrorBanner message={`Démarrage automatique : ${autostartError}`} />}
+
+          {autostart ? (
+            <div className="space-y-3">
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-line bg-canvas/50 px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-faint">Mécanisme</dt>
+                  <dd className="mt-1.5 text-xs text-ink">{autostart.mechanism}</dd>
+                </div>
+                <div className="rounded-xl border border-line bg-canvas/50 px-4 py-3">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider text-faint">Emplacement</dt>
+                  <dd className="mono mt-1.5 break-all text-xs text-ink">{autostart.location}</dd>
+                </div>
+              </dl>
+              <p className="text-xs leading-relaxed text-muted">{autostart.note}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => void toggleAutostart()}
+                  disabled={!autostart.supported || autostartBusy}
+                >
+                  {autostartBusy ? <Spinner className="size-4" /> : <Power className="size-4" aria-hidden="true" />}
+                  {autostart.enabled ? 'Désactiver le démarrage automatique' : 'Activer le démarrage automatique'}
+                </button>
+                <span className="text-xs text-faint">
+                  Le service reste utilisable via <span className="mono">ro0t dashboard</span> même sans autostart.
+                </span>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Chargement de l’état du démarrage automatique…</p>
+          )}
         </section>
       )}
     </div>

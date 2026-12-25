@@ -115,6 +115,24 @@ impl From<JobError> for ApiError {
                 error.active_jobs = Some(count);
                 error
             }
+            JobError::Validation(error) => {
+                let code = match &error {
+                    r4_domain::console::ScanValidationError::AuthorizationRequired(_) => {
+                        "target_not_allowed"
+                    }
+                    r4_domain::console::ScanValidationError::PublicTarget(_) => {
+                        "target_not_allowed"
+                    }
+                    r4_domain::console::ScanValidationError::UnsupportedMethod(_) => {
+                        "unsupported_method"
+                    }
+                    r4_domain::console::ScanValidationError::TooManyTargets { .. } => {
+                        "too_many_targets"
+                    }
+                    _ => "invalid_plan",
+                };
+                Self::new(StatusCode::UNPROCESSABLE_ENTITY, code, error.to_string())
+            }
         }
     }
 }

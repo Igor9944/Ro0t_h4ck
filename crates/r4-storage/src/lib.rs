@@ -7,7 +7,7 @@ use std::{io, net::IpAddr, path::Path, str::FromStr, time::Duration};
 use thiserror::Error;
 use uuid::Uuid;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 /// Maximum number of scans returned by a single history query.
 pub const MAX_HISTORY_LIMIT: usize = 1_000;
 /// Maximum number of console jobs returned by a single query.
@@ -78,6 +78,103 @@ CREATE TABLE console_preferences (
     value TEXT NOT NULL,
     updated_at_unix_ms INTEGER NOT NULL
 );
+"#;
+
+const MIGRATION_3: &str = r#"
+CREATE TABLE scan_results (
+    id TEXT PRIMARY KEY NOT NULL,
+    job_id TEXT,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    cancelled INTEGER NOT NULL CHECK (cancelled IN (0, 1)),
+    target_spec TEXT NOT NULL,
+    policy TEXT NOT NULL,
+    config_json TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    summary_json TEXT NOT NULL,
+    host_count INTEGER NOT NULL DEFAULT 0 CHECK (host_count >= 0),
+    open_port_count INTEGER NOT NULL DEFAULT 0 CHECK (open_port_count >= 0),
+    service_count INTEGER NOT NULL DEFAULT 0 CHECK (service_count >= 0),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    label TEXT,
+    started_at_unix_ms INTEGER NOT NULL,
+    finished_at_unix_ms INTEGER NOT NULL,
+    elapsed_ms INTEGER NOT NULL CHECK (elapsed_ms >= 0),
+    created_at_unix_ms INTEGER NOT NULL,
+    updated_at_unix_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_scan_results_started_at
+    ON scan_results(started_at_unix_ms DESC, id DESC);
+CREATE INDEX idx_scan_results_kind ON scan_results(kind);
+CREATE INDEX idx_scan_results_archived ON scan_results(archived);
+
+CREATE TABLE scan_profiles (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    ports TEXT NOT NULL,
+    protocol TEXT NOT NULL DEFAULT 'tcp',
+    builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
+    created_at_unix_ms INTEGER NOT NULL,
+    updated_at_unix_ms INTEGER NOT NULL
+);
+
+CREATE TABLE target_groups (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    targets TEXT NOT NULL,
+    exclude_targets TEXT NOT NULL DEFAULT '',
+    created_at_unix_ms INTEGER NOT NULL,
+    updated_at_unix_ms INTEGER NOT NULL
+);
+
+CREATE TABLE conversations (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    created_at_unix_ms INTEGER NOT NULL,
+    updated_at_unix_ms INTEGER NOT NULL
+);
+
+CREATE TABLE messages (
+    id TEXT PRIMARY KEY NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('system', 'user', 'assistant', 'error')),
+    content TEXT NOT NULL,
+    model TEXT,
+    context_json TEXT,
+    created_at_unix_ms INTEGER NOT NULL
+);
+
+CREATE INDEX idx_messages_conversation
+    ON messages(conversation_id, created_at_unix_ms);
+
+CREATE TABLE ai_providers (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    model_mode TEXT NOT NULL CHECK (model_mode IN ('auto', 'manual')),
+    model_selected TEXT,
+    model_resolved TEXT,
+    model_reason TEXT,
+    key_hint TEXT,
+    last_test_status TEXT,
+    last_test_at_unix_ms INTEGER,
+    last_test_message TEXT,
+    models_json TEXT NOT NULL DEFAULT '[]',
+    models_fetched_at_unix_ms INTEGER,
+    updated_at_unix_ms INTEGER NOT NULL
+);
+
+INSERT INTO scan_profiles (id, name, description, ports, protocol, builtin, created_at_unix_ms, updated_at_unix_ms)
+VALUES
+    ('quick', 'Rapide', '8 ports web et administration les plus courants.', '22,80,443,3000,5000,8000,8080,8443', 'tcp', 1, 0, 0),
+    ('standard', 'Standard', '20 ports TCP courants (web, messagerie, bases de données, accès distant).', '21,22,23,25,53,80,110,139,143,443,445,3306,3389,5432,5900,6379,8000,8080,8443,9000', 'tcp', 1, 0, 0),
+    ('top100', 'Top 100', '100 ports TCP les plus fréquents.', 'top100', 'tcp', 1, 0, 0),
+    ('full', 'Tous les ports TCP', 'Balayage des 65 535 ports TCP (long et bruyant).', 'all', 'tcp', 1, 0, 0),
+    ('service', 'Services', 'Ports TCP courants avec empreintes de services.', '21,22,23,25,53,80,110,111,135,139,143,443,445,993,995,1433,1521,2049,2375,3306,3389,5432,5900,6379,8000,8080,8443,9000,9200,11211,27017', 'tcp', 1, 0, 0),
+    ('discovery', 'Découverte', 'Sondes TCP légères pour identifier les hôtes actifs.', '22,80,443,445,3389,8080', 'tcp', 1, 0, 0);
 "#;
 
 /// Lifecycle state of a console background job.
@@ -218,6 +315,10 @@ pub struct Database {
     connection: Connection,
 }
 
+#[path = "console_store.rs"]
+mod console_store;
+pub use console_store::*;
+
 impl Database {
     /// Open or create an on-disk database.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StorageError> {
@@ -258,6 +359,15 @@ impl Database {
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             transaction.execute_batch(MIGRATION_2)?;
             transaction.pragma_update(None, "user_version", 2)?;
+            transaction.commit()?;
+            version = 2;
+        }
+
+        if version < 3 {
+            let transaction =
+                connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            transaction.execute_batch(MIGRATION_3)?;
+            transaction.pragma_update(None, "user_version", 3)?;
             transaction.commit()?;
         }
 
@@ -1105,7 +1215,7 @@ mod tests {
         }
 
         let mut database = Database::open(&path).unwrap();
-        assert_eq!(database.schema_version().unwrap(), 2);
+        assert_eq!(database.schema_version().unwrap(), 3);
         let loaded = database.get_scan(scan.id).unwrap().unwrap();
         assert_eq!(loaded.id, scan.id);
         assert_eq!(loaded.target, scan.target);

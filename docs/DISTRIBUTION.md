@@ -36,7 +36,7 @@ vérifie le registre npm et peut remplacer uniquement le binaire natif dans
 Ro0t_h4ck/
 ├── apps/ro0t/                  # binaire Rust : crate ro0t_cli, bin ro0t
 ├── crates/                     # moteur Rust (r4-cli, r4-core, r4-network, r4-jobs, r4-web, ...)
-├── web/console/                # interface React/TypeScript de la console (Phase 1), build -> dist embarqué
+├── web/console/                # interface React/TypeScript de la console v1.0, build -> dist embarqué
 ├── npm/ro0t-cli/               # package de distribution uniquement
 │   ├── bin/ro0t.js             # lanceur : auto-update, puis transmet args/stdout/stderr/code/signaux
 │   ├── scripts/archive.js      # création/inspection/extraction tar (tar.exe sous Windows)
@@ -202,8 +202,10 @@ Le workflow `.github/workflows/release.yml` :
    publishing/OIDC. Aucun token npm n'est stocké dans le dépôt.
 
 Les étapes `web/console` de `ci.yml` et `release.yml` sont en place pour la
-Phase 1 (console embarquée, intégrée à `main`) et validées par la CI sur Ubuntu
-et Windows ; `0.1.6` ne contient pas encore la console.
+console embarquée (intégrée à `main`) ; `0.1.6` ne contient pas encore la
+console. Les validations des Lots 1 à 7 (console v1.0) ont été exécutées
+localement le 2026-12-25 (formatage, Clippy, 131 tests, build frontend) et
+n'ont pas encore été rejouées par la CI.
 
 La première publication peut nécessiter une authentification npm manuelle
 protégée par 2FA pour créer le package ; ensuite, le trusted publisher OIDC
@@ -231,7 +233,7 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 ## Tests
 
 ```bash
-# Assets de la console (Phase 1, intégrée à main)
+# Assets de la console (v1.0, intégrée à main)
 cd web/console && npm ci && npm run build && cd ../..
 RO0T_REQUIRE_CONSOLE=1 cargo build -p ro0t_cli
 
@@ -317,9 +319,11 @@ npm update -g ro0t-cli # met aussi à jour le paquet npm (lanceur + scripts)
 - La mise à jour automatique ne s'exécute jamais pour `--version`/`--help`,
   échoue sans effet hors ligne, et se désactive via `auto_update = false` ou
   `RO0T_NO_AUTO_UPDATE=1`.
-- Les sondes actives Rust restent limitées à `127.0.0.0/8` et `::1` ; les
-  commandes non implémentées conservent leurs messages explicites.
-- La console locale (Phase 1) est servie uniquement sur `127.0.0.1`, avec un
+- Les sondes actives Rust restent limitées par défaut à `127.0.0.0/8` et `::1` ;
+  seule la console locale accepte un LAN privé avec opt-in explicite
+  (`allow_lan=true` + `confirm_authorized=true`), les cibles publiques restant
+  refusées. Les commandes non implémentées conservent leurs messages explicites.
+- La console locale (v1.0) est servie uniquement sur `127.0.0.1`, avec un
   jeton de session par lancement et des assets embarqués dans le binaire ; le
   paquet npm publié `0.1.6` ne la contient pas encore.
 - La vérification repose sur le manifeste embarqué dans le paquet npm et sur

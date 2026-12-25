@@ -3,6 +3,7 @@ import {
   Bot,
   Boxes,
   Database,
+  FileCode2,
   FileText,
   History,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   ScanLine,
   Server,
   Settings,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -20,7 +22,6 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   description: string;
-  soon?: 'Phase 2' | 'Phase 3';
 }
 
 export interface NavSection {
@@ -36,7 +37,7 @@ export const NAV_SECTIONS: NavSection[] = [
         to: '/',
         label: 'Accueil',
         icon: LayoutDashboard,
-        description: 'État de la console, tâches actives et derniers résultats.',
+        description: 'État du service, tâches actives, indicateurs et accès rapides.',
       },
     ],
   },
@@ -47,35 +48,43 @@ export const NAV_SECTIONS: NavSection[] = [
         to: '/network/discovery',
         label: 'Découverte réseau',
         icon: Radar,
-        description: 'Interfaces locales, hôtes observés et sondes UDP en loopback.',
-        soon: 'Phase 2',
+        description: 'Interfaces locales, groupes de cibles et découverte d’hôtes.',
       },
       {
         to: '/network/scanner',
         label: 'Scanner réseau',
         icon: Network,
-        description: 'Analyse consolidée et évaluation défensive des cibles loopback.',
-        soon: 'Phase 2',
+        description: 'Analyse consolidée des cibles loopback ou LAN privé explicitement autorisé.',
       },
       {
         to: '/port-scanner',
         label: 'Scanner de ports',
         icon: ScanLine,
-        description: 'Sonde TCP Connect loopback, plan confirmé et tâche en arrière-plan.',
-      },
-      {
-        to: '/services',
-        label: 'Explorateur de services',
-        icon: Boxes,
-        description: 'Détection de bannières et de services sur les ports observés.',
-        soon: 'Phase 2',
+        description: 'Sonde TCP/UDP contrôlée, plan confirmé et tâche en arrière-plan.',
       },
       {
         to: '/hosts',
-        label: "Explorateur d'hôtes",
+        label: 'Exploration des hôtes',
         icon: Server,
-        description: 'Disponibilité des hôtes et empreinte système locale.',
-        soon: 'Phase 2',
+        description: 'Hôtes observés, disponibilité, ports, OS et scripts.',
+      },
+      {
+        to: '/services',
+        label: 'Exploration des services',
+        icon: Boxes,
+        description: 'Services détectés, bannières, versions et niveaux de confiance.',
+      },
+      {
+        to: '/nse',
+        label: 'Scripts NSE',
+        icon: FileCode2,
+        description: 'Catalogue de scripts sandboxés, édition locale et exécution loopback.',
+      },
+      {
+        to: '/scan-builder',
+        label: 'Constructeur de scans personnalisés',
+        icon: SlidersHorizontal,
+        description: 'Profils, groupes de cibles et paramètres avancés de scan.',
       },
     ],
   },
@@ -90,15 +99,15 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         to: '/history',
-        label: 'Historique des scans',
+        label: 'Historique',
         icon: History,
-        description: 'Scans persistés en SQLite avec leurs observations de ports.',
+        description: 'Scans persistés en SQLite : filtres, archivage, étiquettes, comparaison.',
       },
       {
         to: '/reports',
         label: 'Rapports',
         icon: FileText,
-        description: 'Aperçu et export des rapports Texte, JSON et HTML.',
+        description: 'Aperçu et export dans les sept formats de rapport.',
       },
     ],
   },
@@ -106,18 +115,16 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Intelligence',
     items: [
       {
-        to: '/assistant',
-        label: 'Assistant IA',
+        to: '/ai-hub',
+        label: 'Ro0t AI Hub',
         icon: Bot,
-        description: 'Assistant conversationnel local avec contexte de scan explicite.',
-        soon: 'Phase 3',
+        description: 'Conversations locales et partage explicite de contexte de scan.',
       },
       {
         to: '/ai-providers',
-        label: 'Fournisseurs IA',
+        label: 'Gestion des fournisseurs IA',
         icon: KeyRound,
-        description: 'NVIDIA en priorité, clés conservées côté backend uniquement.',
-        soon: 'Phase 3',
+        description: 'NVIDIA Nemotron, clé backend masquée, modèles découverts dynamiquement.',
       },
     ],
   },
@@ -128,13 +135,13 @@ export const NAV_SECTIONS: NavSection[] = [
         to: '/settings',
         label: 'Paramètres',
         icon: Settings,
-        description: 'Profil, délais et concurrence par défaut de la console.',
+        description: 'Profils, délais, concurrence, démarrage automatique et informations.',
       },
       {
         to: '/storage',
         label: 'Stockage local',
         icon: Database,
-        description: 'Base SQLite, configuration et fichier d’exécution local.',
+        description: 'Base SQLite, configuration, journal d’audit et fichier d’exécution.',
       },
     ],
   },

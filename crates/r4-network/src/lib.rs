@@ -1,5 +1,10 @@
 //! Bounded network engines. Active probes in this crate are loopback-only.
 
+mod console_net;
+mod nse;
+pub use console_net::*;
+pub use nse::*;
+
 use network_interface::NetworkInterfaceConfig;
 use r4_domain::{
     HostAvailability, HostResult, OsFingerprint, PortResult, PortStatus, ScanEvent, ScanEventKind,

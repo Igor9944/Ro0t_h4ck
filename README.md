@@ -24,25 +24,25 @@
 
 Ro0t_CLI veut rendre le scan réseau accessible sans masquer les contraintes techniques : des commandes claires, des profils prêts à l'emploi, une confirmation avant chaque opération active, des résultats lisibles, un historique local et des rapports exportables.
 
-> **État actuel (`0.1.6`)**
+> **État actuel (`0.1.6` publié + console v1.0 dans l'arbre de travail)**
 >
 > - Le paquet npm `ro0t-cli` est publié sur npm (`https://www.npmjs.com/package/ro0t-cli`) ; la release GitHub `v0.1.6` contient quatre archives natives (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`) et un manifeste SHA-256.
-> - **Toutes les sondes actives sont limitées au loopback** (`127.0.0.0/8` et `::1`). Les noms DNS et les plages CIDR ne sont pas acceptés comme cible de scan actif.
-> - macOS n'est pas distribué. La version `0.1.3` est inutilisable (manifeste absent) : utilisez `0.1.6` ou plus récent.
+> - **Les sondes actives CLI sont limitées au loopback** (`127.0.0.0/8` et `::1`) ; les noms DNS et les plages CIDR ne sont pas acceptés comme cible CLI. Dans la console, les cibles LAN privées ne sont autorisées que sur opt-in explicite (`allow_lan=true` + `confirm_authorized=true`, audité) ; les cibles publiques restent refusées.
+> - macOS n'est pas distribué (code source conservé). La version `0.1.3` est inutilisable (manifeste absent) : utilisez `0.1.6` ou plus récent.
 > - La mise à jour automatique du binaire au lancement existe **à partir de `0.1.6`**. Une installation `0.1.5` ou antérieure doit être mise à jour une dernière fois manuellement (`npm update -g ro0t-cli`).
-> - **Ro0t Security Console (Phase 1)** est intégrée à la branche `main` : `ro0t dashboard` ouvre une console locale sur `http://127.0.0.1:3000` (interface React/TypeScript embarquée, API locale protégée par jeton, tâches SQLite). Elle n'est **pas encore incluse** dans le paquet npm `0.1.6` ni dans une release publiée — voir l'[aperçu](#aperçu--ro0t-security-console-phase-1).
+> - **Ro0t Security Console v1.0 (Lots 1 à 7)** est intégrée à l'arbre de travail (non commitée, non poussée) : `ro0t dashboard` démarre un service en arrière-plan persistant avec tray (natif Windows), 14 modules fonctionnels, 7 types de tâches, SQLite v3, historique/comparaison/rapports 7 formats, scripts NSE en bac à sable, Ro0t AI Hub (clé chiffrée côté backend, modèles dynamiques, contexte sur activation explicite) et `ro0t autostart`. Elle n'est **pas encore incluse** dans le paquet npm `0.1.6` ni dans une release publiée — voir l'[aperçu](#aperçu--ro0t-security-console-v10).
 
 Le guide pas à pas complet est dans **[docs/GUIDE_UTILISATION.md](docs/GUIDE_UTILISATION.md)**. La référence compacte des commandes et options est dans **[docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md)** et le guide de la console dans **[docs/CONSOLE.md](docs/CONSOLE.md)**.
 
 ---
 
-## Aperçu — Ro0t Security Console (Phase 1)
+## Aperçu — Ro0t Security Console v1.0
 
 <p align="center">
   <img src="docs/assets/console-home.png" alt="Accueil de la Ro0t Security Console : état de la console, tâches actives, dernier résultat et activité récente" width="100%">
 </p>
 
-**Ro0t Security Console** transforme `ro0t dashboard` en un véritable espace de travail local, servi exclusivement sur `127.0.0.1` et protégé par un jeton de session généré à chaque lancement.
+**Ro0t Security Console** transforme `ro0t dashboard` en un véritable espace de travail local, servi exclusivement sur `127.0.0.1` et protégé par un jeton de session généré à chaque lancement. Le service tourne en arrière-plan : fermer le navigateur n'arrête ni le service ni les scans actifs.
 
 | Scanner de ports loopback | Tâches en arrière-plan |
 |:---:|:---:|
@@ -50,11 +50,14 @@ Le guide pas à pas complet est dans **[docs/GUIDE_UTILISATION.md](docs/GUIDE_UT
 | **Écran de verrouillage par jeton** | **Historique persistant** |
 | <img src="docs/assets/console-lock.png" alt="Écran de verrouillage de la console" width="100%"> | <img src="docs/assets/console-history.png" alt="Historique des scans persistés en SQLite" width="100%"> |
 
-- **Plan en deux temps** : le formulaire prépare un plan (cible loopback, profil, ports, délai, concurrence) sans émettre de sonde ; une confirmation explicite crée la tâche.
-- **Tâches persistantes** : chaque analyse reçoit un UUID, progresse en temps réel via WebSocket, peut être annulée et reprend son état après un redémarrage.
-- **Résultats exploitables** : historique des scans, détail par port, prévisualisation et export des rapports `text`, `json` ou `html`.
-- **Transparence** : paramètres, stockage local, état de la liaison temps réel et arrêt propre (« Quitter Ro0t », `ro0t stop`) sont accessibles depuis l'interface.
-- **Phase 1 assumée** : une seule famille de tâches (`tcp_scan`), deux tâches actives maximum, aucune requête sortante ni clé IA ; les modules Phase 2/3 sont visibles en présentation uniquement.
+- **14 modules fonctionnels** : Accueil, Découverte réseau, Scanner réseau, Scanner de ports, Exploration des hôtes, Exploration des services, Scripts NSE, Constructeur de scans personnalisés, Ro0t AI Hub, Historique, Rapports, Paramètres, Gestion des fournisseurs IA, Stockage local.
+- **Plan en deux temps** : le formulaire prépare un plan validé sans émettre de sonde ; une confirmation explicite (jeton à usage unique, 10 min) crée la tâche. 7 types de tâches : `tcp_scan`, `udp_scan`, `host_discovery`, `service_scan`, `os_scan`, `complete_scan`, `nse_scan`.
+- **Tâches persistantes** : chaque analyse reçoit un UUID, progresse en temps réel via WebSocket, peut être annulée et survit à la fermeture du navigateur ou du terminal.
+- **Résultats exploitables** : historique filtrable, comparaison de deux scans, archivage/suppression, exploration des hôtes et services, rapports en 7 formats (`json`, `txt`, `html`, `xml`, `nmap`-style, `gnmap`, `csv`).
+- **Scripts NSE** : 3 scripts intégrés en lecture seule + scripts Lua personnalisés exécutés en bac à sable (sortie bornée, audit).
+- **Ro0t AI Hub optionnel** : clé API stockée chiffrée côté backend et jamais exposée, catalogue de modèles découvert dynamiquement, sélection automatique (Nemotron 3.5 Bolt favorisée par score) ou manuelle, conversations locales supprimables, contexte de scan envoyé uniquement après activation explicite ; la console reste complète sans IA.
+- **Cycle de vie persistant** : tray natif sous Windows, `ro0t stop`, `ro0t autostart`, arrêt protégé avec confirmation listant les scans actifs.
+- **Transparence et honnêteté** : la route `/api/v1/capabilities` et l'interface exposent les statuts réels (parité Nmap non atteinte : pas de SYN/raw, pas d'évasion, pas d'empreinte OS distante, NSE partiel).
 
 Guide détaillé, API et sécurité : [docs/CONSOLE.md](docs/CONSOLE.md).
 
@@ -62,7 +65,7 @@ Guide détaillé, API et sécurité : [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ## Sommaire
 
-- [Aperçu — Ro0t Security Console (Phase 1)](#aperçu--ro0t-security-console-phase-1)
+- [Aperçu — Ro0t Security Console v1.0](#aperçu--ro0t-security-console-v10)
 - [1. Ce que fait Ro0t_CLI aujourd'hui](#1-ce-que-fait-ro0t_cli-aujourdhui)
 - [2. Installation et mise à jour](#2-installation-et-mise-à-jour)
 - [3. Démarrage rapide](#3-démarrage-rapide)
@@ -100,13 +103,13 @@ Ro0t_CLI n'est **pas un wrapper Nmap** : il ne lance pas Nmap et ne l'exige pas.
 | Historique et analyse | `history`, `analyze`, `results`, `history --compare` | Réservé aux scans TCP persistés (états et ports) |
 | Rapports | `reports --format text\|json\|html` | Exporte uniquement les observations TCP persistées ; ne remplace jamais un fichier existant |
 | Configuration locale | `settings`, `config` (`config.toml`) | Aucun secret dans le fichier ; sauvegarde par fichier temporaire |
-| IA optionnelle | `ai --action status\|config\|explain\|briefing` | `NVIDIA_API_KEY` en variable d'environnement ; confirmation avant envoi ; nécessite `curl` pour les appels réseau |
+| IA optionnelle (CLI) | `ai --action status\|config\|explain\|briefing` | `NVIDIA_API_KEY` en variable d'environnement ; confirmation avant envoi ; nécessite `curl` pour les appels réseau |
 | Interface interactive | `ro0t tui` | Menu texte ligne par ligne, accessible dans un terminal interactif |
-| Console locale (Phase 1) | `ro0t dashboard [--port 3000] [--no-open]` : interface embarquée, scanner de ports, tâches, historique, rapports, paramètres, stockage local | Intégrée à `main`, pas encore dans npm/release `0.1.6` ; écoute `127.0.0.1` uniquement, jeton par lancement, 2 tâches actives max, seule la tâche `tcp_scan` existe ; modules Phase 2/3 en présentation |
-| Arrêt de la console | `ro0t stop [--force]`, bouton « Quitter Ro0t », Ctrl+C | `--force` requis si des tâches sont actives ; une seule instance console à la fois |
-| Distribution | npm `ro0t-cli`, quatre cibles natives, vérification SHA-256 | macOS non distribué ; mise à jour auto à partir de `0.1.6` |
+| Ro0t Security Console v1.0 | `ro0t dashboard [--port 3000] [--no-open]` : service persistant, tray natif Windows, 14 modules, 7 types de tâches, SQLite v3, NSE en bac à sable, AI Hub optionnel, historique/comparaison/rapports 7 formats | Dans l'arbre de travail (non publiée dans npm/release `0.1.6`) ; écoute `127.0.0.1` uniquement, jeton par lancement, 2 tâches actives max ; LAN privé sur opt-in explicite uniquement ; parité Nmap non atteinte |
+| Arrêt et cycle de vie | `ro0t stop [--force]`, `ro0t autostart [enable\|disable\|status]`, tray « Quitter Ro0t », bouton « Quitter Ro0t » | `--force` requis si des tâches sont actives ; une seule instance console à la fois ; tray natif Windows uniquement (repli sans icône Linux/macOS) |
+| Distribution | npm `ro0t-cli`, quatre cibles natives, vérification SHA-256 | macOS non distribué (source conservé) ; mise à jour auto à partir de `0.1.6` ; la console v1.0 n'est pas encore publiée |
 
-**Ce qui n'est pas implémenté dans cette version :** découverte active du LAN / multi-hôtes, scans d'adresses distantes, paquets bruts (`SYN`, `ACK`, `FIN`, `NULL`, `Xmas`), capture de paquets, traceroute et cartographie réseau, base CVE et corrélation de versions, exploitation ou brute force. Dans la console, les modules Découverte réseau, Scanner réseau, Explorateur de services, Explorateur d'hôtes (Phase 2) et Assistant IA / Fournisseurs IA (Phase 3) sont des pages de présentation : aucune sonde LAN, aucun fournisseur IA et aucune clé API en Phase 1. Ces éléments relèvent de la feuille de route et ne doivent pas être supposés disponibles.
+**Ce qui n'est pas implémenté dans cette version :** paquets bruts (`SYN`, `ACK`, `FIN`, `NULL`, `Xmas`), manipulation de paquets et évasion, capture de paquets, découverte LAN par défaut (elle exige l'opt-in explicite de la console), empreinte OS distante, base CVE et corrélation de versions, moteur NSE complet/compatibilité Nmap, exploitation ou brute force. Dans la console, la parité Nmap n'est pas revendiquée : la route `/api/v1/capabilities` et l'interface affichent les statuts réels (`implémenté`, `partiellement implémenté`, `non implémenté`, `indisponible sur la plateforme`, `non applicable`). Ces éléments relèvent de la feuille de route et ne doivent pas être supposés disponibles.
 
 **À qui s'adresse l'outil :** débutants qui veulent comprendre les ports et services de leur propre machine sans mémoriser une syntaxe complexe ; étudiants et laboratoires ; administrateurs qui veulent un historique local et des rapports reproductibles ; analystes qui souhaitent un point de départ défensif et scriptable sur loopback.
 
@@ -265,12 +268,13 @@ Sur Windows PowerShell, entourez systématiquement les listes de ports de guille
 
 Le menu interactif est disponible avec `ro0t tui` dans un terminal.
 
-Pour ouvrir la console locale (Phase 1, intégrée à `main`) :
+Pour ouvrir la console locale (v1.0, intégrée à `main`, non publiée dans `0.1.6`) :
 
 ```powershell
 ro0t dashboard
-# Laissez ce terminal ouvert ; l'interface s'ouvre sur http://127.0.0.1:3000
-# Depuis un autre terminal, pour arrêter proprement :
+# Démarre le service détaché (tray sous Windows) et ouvre http://127.0.0.1:3000
+# Fermer le navigateur ou le terminal n'arrête ni le service ni les scans actifs.
+# Pour arrêter proprement le service :
 ro0t stop
 # Si des tâches sont actives et doivent être annulées :
 ro0t stop --force
@@ -379,14 +383,15 @@ UDP étant sans connexion, l'absence de réponse ne permet pas de trancher entre
 | `scan --kind complete` | Oui, loopback | Oui (ou `--yes`) | **Oui pour la partie TCP** | **Oui (partie TCP)** |
 | `assess` | Oui, loopback | `--yes` obligatoire en CLI | Non | Non |
 | `ai` | Réseau vers l'endpoint IA si action `briefing`/`explain` sur UUID | Oui (ou `--yes`) sauf `status`, `config` et `explain` sur un port | Non | Non |
-| `dashboard` + console | Sondes TCP loopback uniquement après confirmation du plan dans l'interface | Oui (plan à usage unique, 10 min) | **Oui** (tâches, scans, préférences) | **Oui** (aperçu/téléchargement) |
-| `stop` | Non (arrêt de la console locale) | Non | Non | Non |
+| `dashboard` + console | Loopback par défaut ; sondes LAN privées uniquement après opt-in explicite (`allow_lan` + `confirm_authorized`) ; jamais de cibles publiques | Oui (plan à usage unique + confirmation LAN) | **Oui** (v3 : tâches, scans, profils, groupes, conversations) | **Oui** (7 formats) |
+| `stop` | Non (arrêt de la console locale) | Oui si tâches actives (`--force`) | Non | Non |
+| `autostart` | Non (démarrage auto du service `__serve`) | Non | Non | Non |
 
 ---
 
 ## 5. Commandes CLI
 
-Commandes disponibles : `doctor`, `discover`, `scan`, `analyze`, `assess`, `history`, `results`, `reports`, `config`, `ai`, `settings`, `tui`, `dashboard`, `stop`, `update`, `help`.
+Commandes disponibles : `doctor`, `discover`, `scan`, `analyze`, `assess`, `history`, `results`, `reports`, `config`, `ai`, `settings`, `tui`, `dashboard`, `stop`, `autostart`, `update`, `help`. Une commande interne masquée `ro0t __serve` est lancée en arrière-plan par `ro0t dashboard` et par l'autostart.
 
 - `ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides) et renvoie le code `0`. Les couleurs ANSI sont utilisées uniquement dans un terminal interactif ; `NO_COLOR` et les sorties redirigées restent en texte brut.
 - `ro0t --help`, `ro0t -h` : aide générale ; `ro0t <commande> --help` : aide détaillée de la commande.
@@ -577,7 +582,7 @@ ro0t dashboard [--port <PORT>] [--no-open]
 | `--port <PORT>` | `3000` | Port d'écoute sur `127.0.0.1` (`0` = port éphémère ; bascule sur le port suivant si occupé, jusqu'à +10) |
 | `--no-open` | non | N'ouvre pas le navigateur automatiquement |
 
-Lance la **Ro0t Security Console** (Phase 1) au premier plan : serveur local sur `127.0.0.1`, jeton de session par lancement placé dans le fragment d'URL `#ro0t_token=...`, fichier d'exécution `console-runtime.json`, ouverture du navigateur sauf `--no-open`. Une seule instance console peut tourner à la fois. Arrêt par le bouton « Quitter Ro0t », `ro0t stop` ou Ctrl+C (grâce de 10 s pour les tâches actives). Aucune clé IA n'est utilisée en Phase 1. Détails : [docs/CONSOLE.md](docs/CONSOLE.md).
+Lance la **Ro0t Security Console v1.0** comme **service persistant en arrière-plan** : processus détaché `ro0t __serve`, serveur local sur `127.0.0.1`, jeton de session par lancement placé dans le fragment d'URL `#ro0t_token=...`, fichier d'exécution `console-runtime.json`, ouverture du navigateur sauf `--no-open`, icône tray native sous Windows (repli sans icône sous Linux/macOS). Le terminal peut être fermé et le navigateur aussi : le service et les scans actifs continuent. Si une instance tourne déjà, `ro0t dashboard` la réutilise et rouvre son URL ; une seule instance est possible. Arrêt par tray ou bouton « Quitter Ro0t », `ro0t stop [--force]` (grâce de 10 s pour les tâches actives). Détails : [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ### 5.9 `ro0t stop`
 
@@ -587,11 +592,28 @@ ro0t stop [--force]
 
 Arrête proprement la console locale en cours d'exécution (lit `console-runtime.json`, vérifie l'instance, appelle `POST /api/v1/system/shutdown` avec le jeton de session, attend jusqu'à 8 s). Sans `--force`, refuse l'arrêt si des tâches sont actives ; `--force` les annule. Sans console active, affiche `Aucune console Ro0t à arrêter: ...`. Détails : [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md#ro0t-stop).
 
-### 5.10 `ro0t tui`
+### 5.10 `ro0t autostart`
+
+```text
+ro0t autostart [status|enable|disable]
+```
+
+Active, désactive ou affiche le démarrage automatique du service (`ro0t __serve`) à l'ouverture de session ; `status` est l'action par défaut. Table par plateforme :
+
+| Plateforme | Mécanisme | Emplacement |
+|---|---|---|
+| Windows | Valeur HKCU Run (session utilisateur, sans élévation) | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `Ro0tSecurityConsole` |
+| Linux | Fichier XDG autostart | `~/.config/autostart/ro0t-console.desktop` (ou `$XDG_CONFIG_HOME`) |
+| macOS | LaunchAgent (`RunAtLoad`) | `~/Library/LaunchAgents/com.ro0t.console.plist` |
+| Autre | Non supporté | — |
+
+Désactivé par défaut ; le même état est exposé par `GET/PUT /api/v1/service/autostart` et dans les Paramètres de la console.
+
+### 5.11 `ro0t tui`
 
 Ouvre le menu interactif en texte dans un terminal. Exige un terminal interactif, sinon retourne `l'interface TUI nécessite un terminal interactif`. Voir [section 6](#6-interface-interactive-tui).
 
-### 5.11 `ro0t update`
+### 5.12 `ro0t update`
 
 ```powershell
 ro0t update
@@ -656,7 +678,7 @@ Le pied de menu indique le statut IA : `prête` (IA activée + clé présente), 
 
 ### Emplacements par défaut
 
-Le même répertoire de données contient `config.toml`, `roothacker.db` et, lorsque la console locale tourne, `console-runtime.json` :
+Le même répertoire de données contient `config.toml`, `roothacker.db`, `console-runtime.json`, `audit.jsonl`, le coffre de clé IA (`ai-secret.bin` + `ai-vault.key`) et les scripts NSE personnalisés lorsqu'ils existent :
 
 | Système | Répertoire de données | Chemin par défaut |
 |---|---|---|
@@ -664,7 +686,7 @@ Le même répertoire de données contient `config.toml`, `roothacker.db` et, lor
 | Linux | `$XDG_DATA_HOME` s'il est absolu (repli `~/.local/share`, puis répertoire courant) | `$XDG_DATA_HOME/Ro0t_CLI/config.toml`, `.../roothacker.db` et `.../console-runtime.json` |
 | macOS (binaire compilé localement) | `~/Library/Application Support` (repli répertoire courant) | `.../Ro0t_CLI/config.toml`, `.../roothacker.db` et `.../console-runtime.json` |
 
-Surcharges : `RO0T_CLI_CONFIG_PATH` (fichier de configuration complet), `RO0T_CLI_DB_PATH` (fichier SQLite complet) et `RO0T_CONSOLE_RUNTIME_PATH` (fichier d'exécution de la console). Si le fichier de configuration est absent, les valeurs par défaut s'appliquent ; il est créé (ou réécrit) lors du premier `ro0t config --key ... --value ...`, via un fichier temporaire puis renommage. La console fait passer le schéma SQLite en version 2 (tables `console_jobs` et `console_preferences`).
+Surcharges : `RO0T_CLI_CONFIG_PATH` (fichier de configuration complet), `RO0T_CLI_DB_PATH` (fichier SQLite complet) et `RO0T_CONSOLE_RUNTIME_PATH` (fichier d'exécution de la console). Si le fichier de configuration est absent, les valeurs par défaut s'appliquent ; il est créé (ou réécrit) lors du premier `ro0t config --key ... --value ...`, via un fichier temporaire puis renommage. La console fait passer le schéma SQLite en **version 3** (ajout de `scan_results`, `scan_profiles`, `target_groups`, `conversations`, `messages`, `ai_providers` ; voir [docs/DATABASE.md](docs/DATABASE.md)). La clé API IA de la console n'est **jamais** dans `config.toml` : elle est chiffrée dans le coffre backend du répertoire de données.
 
 ### Clés de configuration
 
@@ -721,7 +743,7 @@ Le parseur accepte aussi les clés préfixées à la racine (`ai_enabled`, `defa
 
 ## 8. Intégration IA NVIDIA (optionnelle)
 
-L'IA n'est **jamais** nécessaire au scan, à l'historique ou aux rapports. Elle sert uniquement à commenter un scan déjà enregistré.
+L'IA n'est **jamais** nécessaire au scan, à l'historique ou aux rapports. Elle existe sous deux formes indépendantes : le client CLI optionnel (ci-dessous, `NVIDIA_API_KEY` en variable d'environnement) et le **Ro0t AI Hub** de la console locale (clé chiffrée côté backend, activation explicite du contexte). La console reste entièrement fonctionnelle sans IA.
 
 ### Activer
 
@@ -792,34 +814,47 @@ Fonctionne hors ligne, sans `NVIDIA_API_KEY` ni `ai_enabled`. Ports documentés 
 
 Les appels réseau IA (`briefing`, `explain` sur UUID) et `ro0t update` exécutent `curl`, qui doit être dans le PATH (`curl` est fourni avec Windows 10/11 récent). La mise à jour automatique du lanceur npm n'utilise pas `curl` (fetch Node.js + `tar`).
 
+### Ro0t AI Hub de la console
+
+Le backend de la console (`r4-ai` + `r4-web`) propose un fournisseur IA configurable, NVIDIA en priorité (endpoint compatible OpenAI) :
+
+- **Clé backend uniquement** : saisie dans la console ou via `POST /api/v1/ai/key`, chiffrée en XChaCha20-Poly1305 dans `ai-secret.bin` (clé enveloppée dans `ai-vault.key`). Elle n'est jamais renvoyée au navigateur (seulement un indice masqué), ni écrite dans les réponses, `config.toml` ou `audit.jsonl`. Les erreurs du fournisseur sont rédactionnées (`[clé masquée]`). La clé peut être testée, modifiée ou supprimée.
+- **Endpoint** : `https://` accepté sur tout hôte ; `http://` uniquement sur loopback strict (`127.0.0.1`, `localhost`, `[::1]`).
+- **Modèles dynamiques** : le test de connexion appelle `GET {base}/models` et enregistre le catalogue (trié, dédupliqué). **Aucun identifiant de modèle n'est codé en dur.** En mode `auto`, le backend choisit le meilleur modèle par score (variante Nemotron 3.5 Bolt favorisée) et explique son choix ; en mode `manual`, le modèle doit appartenir au catalogue découvert (`422 model_unavailable` sinon).
+- **Activation explicite du contexte** : un message peut être envoyé sans contexte de scan. Pour partager des scans avec NVIDIA, l'utilisateur doit activer explicitement l'IA et sélectionner les scans (`400 context_activation_required`, `400 scan_selection_required`, `400 too_many_scans`) ; l'interface indique clairement le mode cloud (envoi à NVIDIA) ou local/hors ligne.
+- **Conversations locales** : stockées dans SQLite, renommables et supprimables une par une ; `DELETE /api/v1/ai/data` efface conversations et messages en conservant la clé.
+- **Hors ligne** : sans clé, l'IA reste désactivée (`offline_available=true`) et toute la console (scans, historique, rapports, NSE) fonctionne normalement. L'IA ne lance jamais de scan et n'exécute aucune action système.
+- **Validation** : testée avec un fournisseur mock local (catalogue, sélection auto, mode manuel, rédaction, absence de secret en clair sur disque) ; aucun appel NVIDIA live n'est automatisé dans les tests.
+
 ---
 
 ## 9. Sécurité, portée et limites
 
-- **Portée loopback imposée par le moteur** : TCP, UDP, bannières, vérification d'hôte et heuristiques ne ciblent que `127.0.0.0/8` et `::1`. Les noms DNS et CIDR sont refusés comme cibles actives.
-- **Aucun privilège administrateur** n'est requis ni demandé automatiquement ; aucun paquet brut, aucune capture, aucune évasion, aucune exploitation, aucun brute force.
-- **Confirmations** : cible, ports, timeout et concurrence sont affichés avant l'action ; `--yes` ne lève jamais une limite de portée.
-- **Bornes** : 1 024 ports TCP, 64 ports UDP, timeout 1–30 000 ms, concurrence 1–64. L'historique est borné à 1 000 entrées par requête (`--last`).
+- **Portée loopback imposée par le moteur** : en CLI, TCP, UDP, bannières, vérification d'hôte et heuristiques ne ciblent que `127.0.0.0/8` et `::1` ; les noms DNS et CIDR sont refusés comme cibles actives. En console, la politique par défaut est `loopback_only` ; une cible LAN privée exige l'opt-in explicite `allow_lan=true` + `confirm_authorized=true` (politique `authorized_private_lab`, audit `authorized_lan_scan_queued`) et les cibles publiques restent refusées. N'utilisez l'opt-in que sur des réseaux autorisés.
+- **Aucun privilège administrateur** n'est requis ni demandé automatiquement ; aucun paquet brut, aucune capture, aucune évasion, aucune exploitation, aucun brute force. Les méthodes raw/SYN et l'évasion restent non implémentées et réservées à d'éventuels environnements de test autorisés.
+- **Confirmations** : cible, ports, timeout et concurrence sont affichés avant l'action ; `--yes` ne lève jamais une limite de portée. En console, tout scan passe par un aperçu + jeton de confirmation à usage unique (10 min) et, pour le LAN, par une confirmation d'autorisation dédiée.
+- **Bornes** : 1 024 ports TCP (CLI), 64 ports UDP, timeout 1–30 000 ms, concurrence 1–64. En console : 1 024 cibles max, 65 535 ports, 64 scripts, 2 tâches actives simultanées. L'historique CLI est borné à 1 000 entrées par requête (`--last`) ; l'API console borne `limit` à 1 000 pour les scans.
 - **Bannières assainies** : les séquences ANSI et caractères de contrôle sont retirés et la bannière est plafonnée à 128 caractères avant affichage/analyse.
 - **Constats défensifs uniquement** : émis seulement pour des ports réellement observés ouverts ; pas de base CVE ; ce ne sont pas des preuves d'exploitabilité.
-- **Secrets** : `NVIDIA_API_KEY` reste en variable d'environnement, est masquée dans les sorties et n'est jamais stockée dans `config.toml`, SQLite ou les rapports.
-- **Console locale (Phase 1)** : écoute `127.0.0.1` uniquement ; jeton de session 64 hexadécimaux par lancement (`X-Ro0t-Token` pour l'API, `?token=` pour `/ws`, `/api/v1/health` seul endpoint public et minimal) ; contrôles `Host`/`Origin`, aucun CORS ; CSP stricte et en-têtes de sécurité ; corps limité à 64 KiB ; confirmation en deux temps (plan à usage unique, 10 min) ; cible revérifiée loopback par le moteur (422 sinon) ; arrêt protégé par jeton ; fichier `console-runtime.json` à protéger (`0600` sous Unix) ; aucune clé IA ni requête sortante.
-- **Rapports sans écrasement** : un fichier existant n'est jamais remplacé.
+- **Secrets** : `NVIDIA_API_KEY` (CLI) reste en variable d'environnement, est masquée dans les sorties et n'est jamais stockée dans `config.toml`, SQLite ou les rapports. Pour la console, la clé IA est stockée chiffrée côté backend uniquement (jamais exposée au navigateur, jamais journalisée en clair ; `[clé masquée]` dans les erreurs) ; le contexte de scan n'est envoyé à NVIDIA qu'après activation explicite.
+- **Console locale v1.0** : écoute `127.0.0.1` uniquement ; jeton de session 64 hexadécimaux par lancement (`X-Ro0t-Token` pour l'API, `?token=` pour `/ws`, `/api/v1/health` seul endpoint public et minimal) ; contrôles `Host`/`Origin`, aucun CORS ; CSP stricte et en-têtes de sécurité ; corps limité à 64 KiB ; confirmation en deux temps ; politique de cible revérifiée par le moteur ; arrêt protégé par jeton ; fichier `console-runtime.json` à protéger (`0600` sous Unix) ; scripts NSE personnalisés exécutés en bac à sable (128 Kio / sortie 8 000 caractères max) ; journal d'audit local `audit.jsonl` sans secret ; autostart limité à la session utilisateur (HKCU/XDG/LaunchAgent), sans élévation.
+- **Rapports sans écrasement** : un fichier existant n'est jamais remplacé. Les rapports de la console sont servis par l'API locale (inline ou téléchargement), avec `X-Content-Type-Options: nosniff`.
 - **Intégrité de la distribution** : manifeste épinglé, SHA-256 avant extraction, archive à fichier unique, vérification `ro0t --version`, remplacement via fichier temporaire + sauvegarde Windows ; tarball npm vérifié par `sha512` pour l'auto-update. Hors ligne, la vérification échoue sans effet.
-- **Données locales** : aucune télémétrie ; la base SQLite et la configuration restent sur la machine.
+- **Données locales** : aucune télémétrie ; la base SQLite, la configuration, le coffre et l'audit restent sur la machine. Seuls les appels IA déclenchés par l'utilisateur (CLI vers l'endpoint configuré, ou console vers le fournisseur configuré après activation) sortent de la machine.
 
 **Limites fonctionnelles assumées :**
 
-- pas de scan d'hôte distant ni de découverte active LAN ;
-- pas de résolution DNS ni de plage CIDR comme cible ;
-- pas de SYN/ACK/FIN/NULL/Xmas, pas de capture de paquets ;
+- pas de scan d'hôte distant en CLI ni de découverte active LAN par défaut (LAN privé uniquement via l'opt-in explicite de la console, non testé sur laboratoire réel) ;
+- pas de résolution DNS en CLI ni de plage CIDR comme cible CLI (la console accepte listes, CIDR bornés `/22`, plages IPv4, exclusions et option DNS) ;
+- pas de SYN/ACK/FIN/NULL/Xmas, pas de capture de paquets, pas d'évasion ;
 - pas de fingerprint OS réseau distant : seule l'heuristique de plateforme locale existe ;
 - détection de services limitée à des signatures de base (SSH, HTTP, FTP, SMTP, POP3, IMAP, Redis) ;
 - évaluation de vulnérabilités limitée à des heuristiques de ports ouverts, sans CVE ;
 - UDP : un seul datagramme d'un octet, interprétation limitée ;
-- historique/rapports : uniquement les scans TCP persistés ;
-- console locale (Phase 1) : écoute `127.0.0.1` uniquement, 2 tâches actives maximum, seule la tâche `tcp_scan` existe, pas d'IA ni de modules Phase 2/3 fonctionnels, pas de purge automatique des tâches/scans ;
-- macOS non distribué ; ARM64 compilé/empaqueté mais non testé sur ces architectures.
+- historique/rapports CLI : uniquement les scans TCP persistés (la console persiste les résultats unifiés des 7 types de tâches) ;
+- NSE : sous-ensemble Lua en bac à sable + 3 scripts intégrés, compatibilité Nmap non revendiquée ; parité Nmap complète non atteinte ;
+- console : écoute `127.0.0.1` uniquement, 2 tâches actives maximum, pas de purge automatique, tray natif Windows uniquement (repli sans icône Linux/macOS), pas de test navigateur E2E automatisé, IA testée avec un fournisseur mock local ;
+- macOS non distribué (code source conservé) ; ARM64 compilé/empaqueté mais non testé sur ces architectures.
 
 Modèle de sécurité complet : [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md).
 
@@ -885,49 +920,51 @@ ro0t scan --target 127.0.0.1 --kind vulnerabilities --yes
 ro0t tui
 ```
 
-**H. Auditer les ports locaux depuis la console (Phase 1)**
+**H. Auditer les ports locaux depuis la console**
 
 ```powershell
 ro0t dashboard
+# Le service démarre en arrière-plan (tray sous Windows) et le navigateur s'ouvre.
 # Dans l'interface : Scanner de ports -> cible 127.0.0.1 -> profil -> analyser -> confirmer
-# Suivre la tâche dans Tâches, retrouver le scan dans Historique des scans,
-# prévisualiser/télécharger le rapport, puis quitter via « Quitter Ro0t »
+# Suivre la tâche dans Tâches, retrouver le scan dans Historique (comparaison, archivage),
+# explorer Hôtes/Services, générer un rapport (7 formats), puis quitter via tray ou « Quitter Ro0t »
 ro0t stop
 ```
 
-La console peut aussi être arrêtée par Ctrl+C dans son terminal ; toutes les informations restent dans le même répertoire de données que la CLI (base SQLite, configuration, `console-runtime.json`).
+Fermer le navigateur ou le terminal ne coupe ni le service ni les scans actifs ; `ro0t dashboard` relancé rouvre l'instance existante. Pour un démarrage automatique à l'ouverture de session : `ro0t autostart enable` (désactivable via `ro0t autostart disable`). Toutes les informations restent dans le même répertoire de données que la CLI (base SQLite v3, configuration, `console-runtime.json`, `audit.jsonl`).
 
 ---
 
 ## 11. Architecture technique
 
-Workspace Cargo (édition 2024, resolver 3) composé de l'application, de onze crates et de l'interface `web/console` :
+Workspace Cargo (édition 2024, resolver 3) composé de l'application, de douze crates et de l'interface `web/console` :
 
 ```text
 Ro0t_h4ck/
-├── apps/ro0t/            # binaire ro0t : bootstrap, commandes, confirmations, rendu, IA, TUI, dashboard/stop
+├── apps/ro0t/            # binaire ro0t : bootstrap, commandes, confirmations, rendu, IA CLI, TUI, dashboard/stop/autostart
 ├── crates/
-│   ├── r4-cli/           # définition Clap typée des commandes et options (dont dashboard, stop)
+│   ├── r4-cli/           # définition Clap typée des commandes et options (dont dashboard, stop, autostart, __serve)
 │   ├── r4-common/        # configuration TOML locale (clés, validation, sauvegarde)
-│   ├── r4-domain/        # modèles métier, profils/ports, états, événements, cibles
+│   ├── r4-domain/        # modèles métier, profils/ports, états, événements, cibles, validation des scans console
 │   ├── r4-core/          # préparation/validation du plan, cycle de vie, persistance
 │   ├── r4-platform/      # détection OS, capacités, inventaire des interfaces
-│   ├── r4-network/       # TCP Connect, UDP, découverte d'hôte, bannières, OS local, heuristiques
-│   ├── r4-jobs/          # gestionnaire de tâches de la console (UUID, états, annulation, reprise)
-│   ├── r4-web/           # serveur Axum local : API /api/v1/*, /ws, jeton, sécurité, assets embarqués
+│   ├── r4-network/       # TCP Connect, UDP, découverte d'hôte, bannières, OS local, heuristiques, bac à sable NSE (Lua)
+│   ├── r4-jobs/          # gestionnaire de tâches de la console (7 types, UUID, états, annulation, reprise)
+│   ├── r4-ai/            # fournisseur IA (reqwest/rustls), coffre XChaCha20-Poly1305, sélection de modèles, rédaction
+│   ├── r4-web/           # serveur Axum local : API /api/v1/*, /ws, jeton, sécurité, tray/autostart, assets embarqués
 │   ├── r4-tui/           # rendu du menu texte et analyse des choix (sans dépendance)
-│   ├── r4-storage/       # SQLite rusqlite (schéma v2 : scans + console_jobs + console_preferences)
+│   ├── r4-storage/       # SQLite rusqlite (schéma v3 : scans, console, résultats, profils, groupes, IA)
 │   └── r4-report/        # exports JSON, texte et HTML sans écrasement
 ├── web/console/          # interface React 19 + TypeScript + Vite + Tailwind (build -> dist embarqué)
 ├── npm/ro0t-cli/         # package npm : lanceur, installeur, auto-update, tests Node
-├── docs/                 # guide, référence, console, sécurité, distribution, statut
+├── docs/                 # guide, référence, console, sécurité, base, parité Nmap, distribution, statut
 │   └── assets/           # bannière SVG et captures d'écran de la console
 ├── .github/workflows/    # CI, release (4 cibles), publication npm OIDC
 ├── Cargo.toml
 └── README.md
 ```
 
-Dépendances Rust principales (le serveur local Axum de `r4-web` n'émet aucune requête sortante ; `curl` est appelé pour `ro0t update` et l'IA de la CLI) :
+Dépendances Rust principales (le serveur local Axum de `r4-web` n'émet aucune requête sortante hors appels IA explicites ; `curl` est appelé pour `ro0t update` et l'IA de la CLI) :
 
 | Dépendance | Usage |
 |---|---|
@@ -942,6 +979,9 @@ Dépendances Rust principales (le serveur local Axum de `r4-web` n'émet aucune 
 | `uuid` | Identifiants de scan et de tâches, jeton de session |
 | `thiserror`, `anyhow` | Erreurs typées et contexte CLI |
 | `tracing`, `tracing-subscriber` | Journalisation |
+| `mlua` (Lua 5.4, vendored) | Bac à sable des scripts NSE personnalisés (`r4-network`) |
+| `reqwest` (rustls, json) | Client HTTP du fournisseur IA de la console (`r4-ai`) |
+| `chacha20poly1305` | Coffre chiffré de la clé IA (`r4-ai`) |
 
 Flux d'un scan TCP :
 
@@ -957,21 +997,24 @@ Arguments CLI (Clap)
   -> history / results / analyze / reports / ai
 ```
 
-Flux d'une tâche dans la console (Phase 1) :
+Flux d'une tâche dans la console (v1.0) :
 
 ```text
+ro0t dashboard -> processus détaché `ro0t __serve` (tray Windows, service persistant)
+  -> GET /api/v1/status + /capabilities + /ws (snapshot, job_updated, scan_event, resync)
 Interface web (React embarquée, jeton en sessionStorage)
-  -> POST /api/v1/scan-plans (cible loopback, profil, ports)
-  -> plan validé par r4-core + confirmation_token (usage unique, 10 min)
+  -> POST /api/v1/scan-plans (cible(s), kind, profil/ports, options, allow_lan/confirm_authorized)
+  -> validation r4-domain (politique loopback_only ou authorized_private_lab) + confirmation_token (usage unique, 10 min)
   -> POST /api/v1/jobs {confirmation_token}
-  -> r4-jobs : JobRecord queued -> running (max 2 tâches actives)
-  -> r4-core / r4-network (TCP Connect loopback) + persistance SQLite
-  -> événements job_updated / scan_event via /ws
-  -> GET /api/v1/scans/{id}, GET /api/v1/reports/{id}?format=text|json|html
-  -> arrêt via POST /api/v1/system/shutdown, ro0t stop ou Ctrl+C
+  -> r4-jobs : JobRecord queued -> running (max 2 tâches actives, 7 types de tâches)
+  -> r4-core / r4-network (TCP/UDP/découverte/services/OS/NSE bac à sable) + audit éventuel
+  -> persistance SQLite v3 (console_jobs, scan_results, profils, groupes, conversations, ai_providers)
+  -> GET /api/v1/scans/{id} | /scans/compare | /hosts | /services | /reports/{id}?format=...
+  -> Ro0t AI Hub (r4-ai) : clé chiffrée backend, catalogue dynamique, contexte sur activation explicite
+  -> arrêt via tray « Quitter Ro0t », POST /api/v1/system/shutdown, ro0t stop ou Ctrl+C
 ```
 
-Le noyau ne délègue à aucun scanner externe. Les événements de progression passent par des canaux bornés ; les résultats TCP sont enregistrés après exécution ou annulation. Le schéma SQLite v2 persiste les sessions, ports sélectionnés et observations TCP, ainsi que les tâches (`console_jobs`) et préférences (`console_preferences`) de la console (voir [docs/DATABASE.md](docs/DATABASE.md)).
+Le noyau ne délègue à aucun scanner externe. Les événements de progression passent par des canaux bornés ; les résultats sont enregistrés après exécution ou annulation. Le schéma SQLite v3 persiste les sessions/observations TCP historiques, les tâches (`console_jobs`), préférences (`console_preferences`), résultats unifiés (`scan_results`), profils (`scan_profiles`), groupes (`target_groups`), conversations/messages et fournisseur IA (`ai_providers`) — la clé API restant dans le coffre chiffré hors base (voir [docs/DATABASE.md](docs/DATABASE.md)).
 
 Détails d'architecture : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/CONSOLE.md](docs/CONSOLE.md).
 
@@ -979,7 +1022,7 @@ Détails d'architecture : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/
 
 ## 12. État du projet, plateformes et feuille de route
 
-Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releases (`v0.1.6`), avec provenance SLSA via npm trusted publishing (OIDC). La branche `main` contient en plus la Phase 1 de la console locale, pas encore publiée dans `0.1.6`.
+Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releases (`v0.1.6`), avec provenance SLSA via npm trusted publishing (OIDC). L'arbre de travail contient en plus **Ro0t Security Console v1.0 (Lots 1 à 7)**, non commitée, non poussée et pas encore publiée dans `0.1.6`.
 
 ### Plateformes
 
@@ -1002,25 +1045,26 @@ Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releas
 - configuration TOML sans secrets, TUI par menu, client IA NVIDIA optionnel ;
 - distribution npm multiplateforme vérifiée, auto-update au lancement à partir de `0.1.6`, CI et publication OIDC.
 
-**Phase 1 — Ro0t Security Console (intégrée à `main`, pas encore publiée dans `0.1.6` / release) :**
+**Ro0t Security Console v1.0 — Lots 1 à 7 (arbre de travail, non publiée dans `0.1.6` / release) :**
 
-- serveur local Axum sur `127.0.0.1`, API protégée par jeton, WebSocket, plans en deux temps, arrêt protégé ;
-- gestionnaire de tâches `r4-jobs` (UUID, progression, annulation, reprise au démarrage, 2 tâches actives max) ;
-- schéma SQLite v2 (`console_jobs`, `console_preferences`) sans purge automatique ;
-- interface React/TypeScript embarquée : Accueil, Scanner de ports, Tâches, Historique des scans, Rapports, Paramètres, Stockage local ; pages Phase 2/3 en présentation ;
-- commandes `ro0t dashboard` et `ro0t stop`, fichier `console-runtime.json` ;
-- identité visuelle dédiée (glyphe de marque, motif radar, animations respectant `prefers-reduced-motion`) et documentation illustrée (`docs/assets/`) ;
-- workflows CI/release mis à jour pour compiler les assets console (`RO0T_REQUIRE_CONSOLE=1`), validés par la CI sur Ubuntu et Windows (qualité et builds d'archives).
+- **Lot 1** : serveur local Axum sur `127.0.0.1`, API protégée par jeton, WebSocket, plans en deux temps, 14 modules React fonctionnels, SQLite v3 ;
+- **Lot 2** : gestionnaire de tâches `r4-jobs` étendu à 7 types (`tcp_scan`, `udp_scan`, `host_discovery`, `service_scan`, `os_scan`, `complete_scan`, `nse_scan`), 2 tâches actives max, profils/groupes de cibles, constructeur de scans, explorations hôtes/services, scripts NSE (3 intégrés + Lua personnalisé en bac à sable) ;
+- **Lot 3** : historique filtré, comparaison, archivage/suppression, rapports 7 formats (`json`, `txt`, `html`, `xml`, `nmap`-style, `gnmap`, `csv`), opt-in LAN privé explicite avec audit ;
+- **Lot 4** : NSE en bac à sable et garde-fous ; **raw/SYN/évasion non implémentés** ;
+- **Lot 5** : Ro0t AI Hub — coffre chiffré XChaCha20-Poly1305, clé backend masquée/rédactionnée, catalogue dynamique, sélection auto (Nemotron 3.5 Bolt favorisée par score) + manuelle, conversations locales, activation explicite du contexte, mode hors ligne, purge ;
+- **Lot 6** : service détaché `__serve`, `ro0t dashboard`, tray natif Windows (repli sans icône Linux/macOS, source macOS conservé), `ro0t stop`, `ro0t autostart` (HKCU/XDG/LaunchAgent), instance unique, port occupé, reprise `interrupted` ;
+- **Lot 7** : documentation mise à jour (`README.md`, `docs/CONSOLE.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/SECURITY_MODEL.md`, `docs/DATABASE.md`, `docs/AUDIT_PARITE_NMAP.md`) ;
+- **Validation** : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (131 tests, dont 6 tests d'intégration API `console_api.rs`) et `npm run build` OK localement sous Windows le 2026-12-25 ; parcours UI rejoué manuellement dans Chrome headless (15 routes, scan loopback complet en 2 étapes, jobs/historique/rapports, NSE intégré, AI Hub hors ligne) ; CI non encore rejouée, pas de test navigateur E2E automatisé, IA validée avec un fournisseur mock local, tray réel non cliqué automatiquement.
 
 **Non implémenté / pistes futures :**
 
-- Phase 2 : modules console Découverte réseau, Scanner réseau, Explorateur de services, Explorateur d'hôtes (loopback d'abord, découverte LAN RFC1918 sur opt-in explicite) ;
-- Phase 3 : Ro0t AI Hub (fournisseurs NVIDIA d'abord, clés côté backend jamais exposées au navigateur, conversations en streaming, profils, prompts, base de connaissances locale ; l'IA ne lance ni scans ni actions) ;
-- Phase 4 : finitions, tests E2E et passe de sécurité ;
-- découverte active du LAN et scans multi-hôtes/hors loopback ;
-- méthodes par paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de paquets ;
+- exécuter la CI complète (Linux + Windows) sur les Lots 1 à 7 et ajouter des tests navigateur E2E ;
+- découverte LAN par défaut (actuellement uniquement sur opt-in explicite) et tests sur laboratoire autorisé multi-hôtes ;
+- méthodes par paquets bruts (SYN/ACK/FIN/NULL/Xmas), manipulation de paquets, évasion, capture de paquets ;
 - empreinte OS réseau distante et base de signatures étendue ;
+- moteur NSE complet / compatibilité Nmap ;
 - base CVE, corrélation de versions, contrôles enrichis ;
+- tray natif Linux/macOS (le repli sans icône et la compilation macOS sont conservés) ;
 - traceroute, cartographie, sauvegarde/restauration/nettoyage de la base ;
 - builds et distribution macOS (et tests ARM64 natifs).
 
@@ -1061,16 +1105,24 @@ Le suivi détaillé par fonctionnalité et preuve de test est dans [docs/IMPLEME
 | `discover --kind hosts --target` sur une IP distante affiche `Uncertain` | Comportement attendu : aucune sonde hors loopback. |
 | `history --last doit être compris entre 1 et 1000` | Utiliser une valeur dans `1..1000`. |
 | `les deux scans doivent cibler la même adresse loopback` | Comparer uniquement deux scans d'une même cible (`127.0.0.1` avec `127.0.0.1`, `::1` avec `::1`). |
-| `une console Ro0t est déjà en cours d'exécution sur 127.0.0.1:<port>` | Une seule instance console à la fois : utiliser l'interface existante ou `ro0t stop` avant de relancer `ro0t dashboard`. |
+| `une console Ro0t est déjà en cours d'exécution sur 127.0.0.1:<port>` | Une seule instance console à la fois : `ro0t dashboard` réutilise l'instance existante et rouvre son URL ; utilisez `ro0t stop` pour l'arrêter. |
 | `Aucune console Ro0t à arrêter: ...` | Aucune console active (fichier d'exécution absent ou périmé nettoyé). Vérifier le port ou le chemin `RO0T_CONSOLE_RUNTIME_PATH`. |
-| `ro0t stop` refuse avec `tâche(s) active(s)` | Arrêter la console avec `ro0t stop --force` (ou annuler la tâche dans l'interface) pour interrompre les tâches actives. |
+| `ro0t stop` refuse avec `tâche(s) active(s)` | Arrêter la console avec `ro0t stop --force` (ou annuler la tâche dans l'interface/tray) pour interrompre les tâches actives. |
+| Bandeau `icône tray native indisponible...` | Normal sous Linux/macOS (ou échec tray sous Windows) : le service reste accessible par l'URL et `ro0t stop`. |
 | Console affiche « interface non compilée » | Binaire compilé sans `web/console/dist` : exécuter `cd web/console && npm ci && npm run build`, puis recompiler avec `RO0T_REQUIRE_CONSOLE=1`. |
 | `401 unauthorized` / `jeton de session manquant ou invalide` sur l'API locale | Récupérer le jeton dans l'URL `#ro0t_token=...` au démarrage ou relancer `ro0t dashboard` ; un jeton ne vaut que pour une instance. |
 | `403 invalid_host` / `invalid_origin` | Appeler l'API uniquement via `http://127.0.0.1:<port>` ou `http://localhost:<port>` (sans autre `Host` ni `Origin`). |
-| `422 target_not_allowed` dans la console | Seules les cibles loopback (`127.0.0.0/8`, `::1`, `localhost`) sont autorisées en Phase 1. |
+| `422 target_not_allowed` dans la console | Cible hors loopback sans opt-in explicite (`allow_lan=true` + `confirm_authorized=true`) ou cible publique refusée : vérifiez la cible et l'autorisation ; n'utilisez le LAN que sur un réseau autorisé. |
+| `422 unsupported_method` | Seule la méthode `connect` est supportée (pas de SYN/raw). |
+| `400 ports_required` / `422 too_many_targets` / `422 invalid_plan` | Profil `custom` sans ports, ou limites dépassées (1 024 cibles, 65 535 ports, 64 scripts, timeout `1..30000` ms, concurrence `1..64`). |
+| `403 builtin_script` | Les 3 scripts NSE intégrés sont en lecture seule et ne peuvent pas être supprimés. |
+| `409 ai_disabled` / `503 ai_key_missing` / `503 ai_model_not_ready` | Activez l'IA, enregistrez et testez une clé, puis résolvez un modèle dans Gestion des fournisseurs IA. |
+| `400 context_activation_required` / `400 scan_selection_required` | Activez explicitement le partage de contexte et sélectionnez au moins un scan avant d'envoyer un message avec contexte. |
+| `502 provider_test_failed` / `502 ai_provider_error` | Fournisseur injoignable, clé invalide ou erreur distante : vérifiez endpoint/clé (le message affiché est rédactionné). |
 | `409 confirmation_expired` / `confirmation_invalid` | Le plan a expiré (10 min) ou déjà été utilisé : relancer l'analyse depuis l'interface pour obtenir un nouveau plan. |
 | `409 active_jobs` lors de l'arrêt | Des tâches sont actives : les annuler dans l'interface, ou utiliser `ro0t stop --force` / « Interrompre et quitter ». |
 | Le navigateur n'ouvre pas la console | Lancer avec `--no-open` puis ouvrir manuellement l'URL affichée dans le terminal (avec `#ro0t_token=...`), ou vérifier qu'un port suivant n'a pas été choisi (`Note : port ... occupé, bascule sur ...`). |
+| L'autostart ne survit pas à la session / `supported=false` | Vérifier `ro0t autostart status` ; Windows utilise HKCU Run (sans élévation), Linux XDG autostart, macOS LaunchAgent ; les autres plateformes ne sont pas supportées. |
 
 ---
 
@@ -1109,6 +1161,8 @@ cargo run -p ro0t_cli --bin ro0t -- doctor
 
 Sous PowerShell : `$env:RO0T_REQUIRE_CONSOLE = "1"` avant `cargo build -p ro0t_cli`.
 
+Au 2026-12-25, sur Windows avec les Lots 1 à 7 : `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` sont propres, `cargo test --workspace` exécute **131 tests** avec succès (dont 11 tests unitaires `r4-web` et 6 tests d'intégration dans `crates/r4-web/tests/console_api.rs` couvrant capacités, profils/groupes, historique/comparaison/rapports, NSE, coffre de clé IA et chat IA avec fournisseur mock local), et `npm run build` dans `web/console` réussit. Ces validations sont locales ; la CI ne les a pas encore rejouées.
+
 ### Tests npm
 
 ```bash
@@ -1143,7 +1197,7 @@ Procédure complète : [docs/RELEASING.md](docs/RELEASING.md) et [docs/DISTRIBUT
 ### Documentation du dépôt
 
 - [Guide d'utilisation détaillé](docs/GUIDE_UTILISATION.md)
-- [Guide de la console locale (Phase 1)](docs/CONSOLE.md)
+- [Guide de la console locale](docs/CONSOLE.md)
 - [Référence CLI](docs/CLI_REFERENCE.md)
 - [Démarrage rapide (développeur)](docs/GETTING_STARTED.md)
 - [Installation](docs/INSTALLATION.md)
@@ -1156,6 +1210,7 @@ Procédure complète : [docs/RELEASING.md](docs/RELEASING.md) et [docs/DISTRIBUT
 - [Rapports](docs/REPORTS.md)
 - [Modèle de sécurité](docs/SECURITY_MODEL.md)
 - [Suivi de l'implémentation](docs/IMPLEMENTATION_STATUS.md)
+- [Audit et matrice de parité Nmap](docs/AUDIT_PARITE_NMAP.md)
 - [Support plateforme](docs/PLATFORM_SUPPORT.md)
 
 ---

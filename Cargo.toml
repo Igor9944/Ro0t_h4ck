@@ -12,6 +12,7 @@ members = [
     "crates/r4-tui",
     "crates/r4-storage",
     "crates/r4-report",
+    "crates/r4-ai",
 ]
 resolver = "3"
 
@@ -28,4 +29,8 @@ tokio = { version = "1.48", features = ["macros", "net", "rt-multi-thread", "sig
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1.18", features = ["serde", "v4"] }
+mlua = { version = "0.12", features = ["lua54", "vendored"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+chacha20poly1305 = "0.10"
+rand = "0.8"
 

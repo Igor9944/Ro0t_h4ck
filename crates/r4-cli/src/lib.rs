@@ -147,8 +147,29 @@ pub enum Commands {
         #[arg(long)]
         force: bool,
     },
+    /// Gérer le démarrage automatique facultatif du service local
+    Autostart {
+        /// Activer, désactiver ou consulter le démarrage automatique
+        #[arg(long, value_enum, default_value_t = AutostartAction::Status)]
+        action: AutostartAction,
+    },
+    /// Service local persistant et icône tray (commande interne lancée par `dashboard` ou l'autostart)
+    #[command(name = "__serve", hide = true)]
+    Serve {
+        /// Port d'écoute sur 127.0.0.1 (0 = port éphémère; port suivant si occupé)
+        #[arg(long, default_value_t = 3000)]
+        port: u16,
+    },
     /// Vérifier la dernière version npm disponible
     Update,
+}
+
+/// Actions de démarrage automatique facultatif.
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq, Eq)]
+pub enum AutostartAction {
+    Enable,
+    Disable,
+    Status,
 }
 
 /// Actions disponibles via la commande `ai`.
@@ -211,6 +232,10 @@ pub enum ReportFormatArg {
     Json,
     Text,
     Html,
+    Xml,
+    Normal,
+    Grepable,
+    Csv,
 }
 
 #[cfg(test)]
@@ -322,6 +347,41 @@ mod tests {
 
         let stop = Cli::try_parse_from(["ro0t", "stop", "--force"]).unwrap();
         assert!(matches!(stop.command, Commands::Stop { force: true }));
+    }
+
+    #[test]
+    fn parses_extended_report_formats_and_console_service_commands() {
+        let scan_id = Uuid::new_v4().to_string();
+        for (raw, expected) in [
+            ("xml", ReportFormatArg::Xml),
+            ("normal", ReportFormatArg::Normal),
+            ("grepable", ReportFormatArg::Grepable),
+            ("csv", ReportFormatArg::Csv),
+        ] {
+            let cli = Cli::try_parse_from([
+                "ro0t", "reports", "--scan", &scan_id, "--format", raw, "--output", "out",
+            ])
+            .unwrap();
+            assert!(matches!(
+                cli.command,
+                Commands::Reports {
+                    format,
+                    ..
+                } if format == expected
+            ));
+        }
+
+        let serve = Cli::try_parse_from(["ro0t", "__serve", "--port", "0"]).unwrap();
+        assert!(matches!(serve.command, Commands::Serve { port: 0 }));
+
+        let autostart = Cli::try_parse_from(["ro0t", "autostart", "--action", "enable"]).unwrap();
+        assert!(matches!(
+            autostart.command,
+            Commands::Autostart {
+                action: AutostartAction::Enable
+            }
+        ));
+        assert!(!Cli::command().render_help().to_string().contains("__serve"));
     }
 
     #[test]

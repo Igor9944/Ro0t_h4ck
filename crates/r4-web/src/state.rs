@@ -1,3 +1,5 @@
+use r4_ai::{AiClient, SecretVault};
+use r4_domain::console::ScanJobConfig;
 use r4_jobs::{JobError, JobManager, TcpScanConfig};
 use r4_storage::Database;
 use std::{
@@ -20,10 +22,18 @@ pub struct WebOptions {
     pub config_path: PathBuf,
     pub runtime_path: PathBuf,
     pub version: String,
+    /// Optional override for the custom NSE scripts directory (tests).
+    pub nse_scripts_dir: Option<PathBuf>,
+}
+
+/// Validated configuration awaiting explicit user confirmation.
+pub(crate) enum PendingScanConfig {
+    Legacy(TcpScanConfig),
+    Unified(Box<ScanJobConfig>),
 }
 
 pub(crate) struct PendingPlan {
-    pub config: TcpScanConfig,
+    pub config: PendingScanConfig,
     pub created_at_unix_ms: i64,
     pub expires_at_unix_ms: i64,
 }
@@ -44,6 +54,11 @@ pub struct AppState {
     pub(crate) shutdown_tx: watch::Sender<bool>,
     pub(crate) shutting_down: AtomicBool,
     pub(crate) pending_plans: Mutex<HashMap<String, PendingPlan>>,
+    pub(crate) vault: SecretVault,
+    pub(crate) ai_client: AiClient,
+    pub(crate) nse_scripts_dir: Option<PathBuf>,
+    pub(crate) audit_path: PathBuf,
+    pub(crate) ai_chat_lock: tokio::sync::Mutex<()>,
 }
 
 impl AppState {

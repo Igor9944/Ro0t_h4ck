@@ -67,7 +67,7 @@
     </g>
     <g transform="translate(352 220)">
       <rect width="118" height="30" rx="15" fill="#0d1a16" stroke="#23473b"/>
-      <text x="18" y="19.5" fill="#b9cfc5">Phase 1</text>
+      <text x="18" y="19.5" fill="#b9cfc5">v1.0</text>
     </g>
     <g transform="translate(482 220)">
       <rect width="132" height="30" rx="15" fill="#0d1a16" stroke="#23473b"/>

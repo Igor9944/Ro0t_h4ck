@@ -58,12 +58,13 @@ interactif (`tui`), les scans loopback (`ports`, `udp`, `services`, `os`,
 `vulnerabilities`, `complete`, `hosts`, `assess`) et l'aide IA (`ai`) sont
 disponibles.
 
-La **Ro0t Security Console (Phase 1)** est intégrée à la branche `main` du
-dépôt (pas encore publiée dans `0.1.6`) : `ro0t dashboard` sert une interface
-locale embarquée sur `127.0.0.1` uniquement (scanner de ports, tâches en
-arrière-plan, historique, rapports, paramètres, stockage local, arrêt par
-`ro0t stop` ou « Quitter Ro0t »). Les modules Phase 2/3 de la console sont des
-pages de présentation.
+La **Ro0t Security Console v1.0** (Lots 1 à 7) est intégrée à la branche `main`
+du dépôt (pas encore publiée dans `0.1.6`) : `ro0t dashboard` démarre un service
+détaché et sert une interface locale embarquée sur `127.0.0.1` uniquement
+(14 modules : découverte réseau, scanners, hôtes, services, scripts NSE,
+constructeur de scans, Ro0t AI Hub, historique/comparaison, rapports 7 formats,
+paramètres, fournisseurs IA, stockage local ; tray natif Windows ; arrêt par
+tray, `ro0t stop` ou l'interface ; autostart optionnel via `ro0t autostart`).
 
 ## Mise à jour / désinstallation
 
@@ -122,9 +123,11 @@ mise à jour automatique.
   loopback uniquement (`127.0.0.0/8` et `::1`).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et bases CVE : non implémentés.
-- Console locale (Phase 1) : écoute `127.0.0.1` uniquement, jeton de session
-  par lancement, 2 tâches actives maximum, seule la tâche `tcp_scan` existe,
-  aucune clé ni fournisseur IA ; les pages Phase 2/3 sont des présentations.
+- Console locale (v1.0) : écoute `127.0.0.1` uniquement, jeton de session par
+  lancement, 2 tâches actives maximum, 7 types de tâches ; LAN privé uniquement
+  en opt-in explicite, public refusé ; clé IA stockée chiffrée côté backend
+  (fournisseur et IA optionnels, mode hors ligne) ; tray natif Windows
+  uniquement ; parité Nmap complète non revendiquée.
 - macOS non distribué (`os` limité à `win32` et `linux`).
 - La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.6` ou plus récent.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des

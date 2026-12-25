@@ -2,14 +2,20 @@ import type { ReactNode } from 'react';
 import {
   Activity,
   ArrowRight,
+  Bot,
+  Boxes,
   Clock,
   Database,
+  FileCode2,
   FileText,
   History,
   Play,
+  Radar,
   ScanLine,
+  Server,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Square,
   Timer,
 } from 'lucide-react';
@@ -42,10 +48,52 @@ export function HomePage() {
 
   const quickAccess = [
     {
+      to: '/network/discovery',
+      label: 'Découverte réseau',
+      description: 'Interfaces locales, groupes de cibles et découverte d’hôtes.',
+      icon: Radar,
+    },
+    {
+      to: '/network/scanner',
+      label: 'Scanner réseau',
+      description: 'Analyse consolidée TCP/UDP/services/OS avec confirmation en deux étapes.',
+      icon: ScanLine,
+    },
+    {
       to: '/port-scanner',
       label: 'Scanner de ports',
-      description: 'Préparer et confirmer un scan TCP Connect strictement loopback.',
+      description: 'Préparer et confirmer un scan TCP Connect rapide.',
       icon: ScanLine,
+    },
+    {
+      to: '/hosts',
+      label: 'Exploration des hôtes',
+      description: 'Hôtes observés, disponibilité, ports et empreinte système.',
+      icon: Server,
+    },
+    {
+      to: '/services',
+      label: 'Exploration des services',
+      description: 'Services identifiés par heuristiques passives et bannières.',
+      icon: Boxes,
+    },
+    {
+      to: '/nse',
+      label: 'Scripts NSE',
+      description: 'Catalogue de scripts Lua sandboxés, éditeur et exécution contrôlée.',
+      icon: FileCode2,
+    },
+    {
+      to: '/scan-builder',
+      label: 'Constructeur de scans',
+      description: 'Profils personnalisés, groupes de cibles et options avancées.',
+      icon: SlidersHorizontal,
+    },
+    {
+      to: '/ai-hub',
+      label: 'Ro0t AI Hub',
+      description: 'Assistant conversationnel avec contexte de scan explicitement partagé.',
+      icon: Bot,
     },
     {
       to: '/jobs',
@@ -56,19 +104,19 @@ export function HomePage() {
     {
       to: '/history',
       label: 'Historique des scans',
-      description: 'Retrouver les scans persistés et leurs observations.',
+      description: 'Filtrer, archiver, libeller, comparer et supprimer les scans persistés.',
       icon: History,
     },
     {
       to: '/reports',
       label: 'Rapports',
-      description: 'Prévisualiser et exporter en Texte, JSON ou HTML.',
+      description: 'Prévisualiser et exporter en Texte, JSON, HTML, XML, normal, grepable ou CSV.',
       icon: FileText,
     },
     {
       to: '/settings',
       label: 'Paramètres',
-      description: 'Profil, délai et concurrence par défaut de la console.',
+      description: 'Profil, délai, concurrence et démarrage automatique du service.',
       icon: Settings,
     },
     {
@@ -93,7 +141,7 @@ export function HomePage() {
               </Pill>
               <Pill tone="muted">
                 <ShieldCheck className="size-3.5" aria-hidden="true" />
-                Loopback uniquement
+                Loopback par défaut
               </Pill>
             </div>
             <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.24em] text-mint/65">
@@ -438,16 +486,17 @@ export function HomePage() {
       </section>
 
       <div className="rounded-xl border border-info/25 bg-info/10 px-4 py-3 text-xs leading-relaxed text-info/90">
-        <span className="font-medium text-info">Feuille de route progressive.</span> Les modules
-        Découverte réseau, Scanner réseau, Services et Hôtes (Phase 2) ainsi que l’Assistant IA et
-        les Fournisseurs IA (Phase 3) sont déjà présents dans la navigation permanente. Ils seront
-        activés étape par étape, sans réécrire le moteur Rust existant.
+        <span className="font-medium text-info">Périmètre contrôlé.</span> Les 14 modules de la
+        Ro0t Security Console sont actifs. Les sondes restent limitées au loopback par défaut ; une
+        cible privée exige une double confirmation manuelle dans le formulaire. Les méthodes brutes
+        (SYN, ACK, FIN, etc.) sont reconnues mais refusées explicitement, et les formats de rapport
+        inspirés de Nmap ne constituent pas une compatibilité Nmap complète.
       </div>
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-faint">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        Toutes les sondes actives sont limitées au loopback (127.0.0.0/8, ::1). Le jeton de session
-        reste en mémoire de cet onglet et n’est jamais affiché dans l’interface.
+        Le jeton de session reste en mémoire de cet onglet et n’est jamais affiché dans l’interface.
+        Utilisez Ro0t uniquement sur des systèmes et réseaux que vous êtes autorisé à tester.
       </p>
     </div>
   );

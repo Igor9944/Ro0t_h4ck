@@ -1,18 +1,70 @@
 # Suivi de l'implémentation
 
-Dernière mise à jour: 2026-12-25.
+Dernière mise à jour: 2026-12-25 (Lots 1 à 7 de la console locale — modifications
+dans l'arbre de travail, non publiées).
 
 Les statuts suivent les critères du projet: `NOT STARTED`, `IN PROGRESS`,
 `PARTIAL`, `IMPLEMENTED`, `TESTED`, `VERIFIED`. `VERIFIED` signifie que les
 tests ou l'exécution ont effectivement été réalisés sur la plateforme indiquée;
 une compilation seule ne suffit pas.
 
+## Lots 1 à 7 — Ro0t Security Console v1.0
+
+Toutes les lignes ci-dessous sont **implémentées et validées localement sous
+Windows** (date du 2026-12-25). Elles n'ont pas encore été exécutées par la CI
+GitHub Actions, ne sont pas publiées dans npm `0.1.6` et ne font l'objet
+d'aucune release. Aucune publication npm ni release n'a été effectuée.
+
+| Lot | Fonctionnalité | Statut | Emplacement | Preuve / tests | Limites et prochaine étape |
+|---|---|---|---|---|---|
+| 1 | Console 14 modules actifs (React/TS/Tailwind) | IMPLEMENTED, TESTED (build + parcours manuel) | `web/console/src/pages` | `npm run build` (`tsc --noEmit && vite build`) OK ; endpoints réels couverts par `crates/r4-web/tests/console_api.rs` ; parcours rejoué manuellement le 2026-12-25 dans Chrome headless (14 routes sans erreur console, scan loopback complet, jobs/historique/rapports, NSE, AI Hub hors ligne) | Pas de test navigateur E2E automatisé dans le dépôt |
+| 1 | Backend Axum complet, SQLite v3 | IMPLEMENTED, TESTED | `crates/r4-web`, `crates/r4-storage` | 6 tests d'intégration API + 11 tests unitaires `r4-web` ; `cargo test --workspace` → 131 tests | Écoute `127.0.0.1` uniquement |
+| 2 | Moteur unifié multi-types (7 tâches) | IMPLEMENTED, TESTED | `crates/r4-domain/src/console.rs`, `crates/r4-web/src/console.rs`, `crates/r4-jobs` | Intégration : `tcp_scan`, `nse_scan`, validation `unsupported_method`, `target_not_allowed`, `too_many_targets` | `syn`, `raw`, évasion non implémentés (méthode `connect` seule) |
+| 2 | Constructeur de scans, profils, groupes de cibles | IMPLEMENTED, TESTED | `crates/r4-web/src/console_api.rs`, `crates/r4-storage/src/console_store.rs` | Test CRUD profils/groupes, protection des 6 profils intégrés, PUT/DELETE inexistant → 404 | Profils intégrés non modifiables (comportement voulu) |
+| 2 | Découverte réseau / scanner réseau / hôtes | IMPLEMENTED, TESTED (loopback) | `crates/r4-web/src/console_api.rs`, `crates/r4-network` | Requêtes `discovery`/`tcp_scan`/`udp_scan`/`host_discovery` via API ; interfaces exposées | Découverte LAN uniquement avec `allow_lan=true` + `confirm_authorized=true`, audit `authorized_lan_scan_queued` |
+| 2 | Détection de services / système | PARTIAL | `crates/r4-network`, `crates/r4-web` | Empreintes de base et heuristique OS locale uniquement | Pas de base CVE, pas d'empreinte distante fiable |
+| 2 | Scripts NSE (3 intégrés + Lua personnalisé) | IMPLEMENTED, TESTED (sandbox) | `crates/r4-network/src/nse.rs`, `crates/r4-web/src/console_api.rs` | Test catalogue, CRUD, exécution, refus suppression intégré (403), bornes 128 Kio / 8 000 caractères, audit `nse_script_executed` | Sous-ensemble NSE réduit ; compatibilité Nmap non revendiquée |
+| 3 | Historique, filtres, comparaison, archivage, suppression | IMPLEMENTED, TESTED | `crates/r4-web/src/console_api.rs`, `crates/r4-storage` | Test filtres, `/scans/compare`, PATCH archive/label, DELETE, `/hosts`, `/services` | Rétention manuelle uniquement |
+| 3 | Rapports 7 formats (json, txt, html, xml, nmap, gnmap, csv) | IMPLEMENTED, TESTED | `crates/r4-web/src/console_api.rs`, `crates/r4-report` | Test des 7 formats, filtre `host`, `download=true`, `nosniff`, format invalide → 400 | Le format « nmap » est un texte de style Nmap, pas une garantie de parité |
+| 4 | Ro0t AI Hub — fournisseur NVIDIA et catalogue dynamique | IMPLEMENTED, TESTED (mock local) | `crates/r4-ai`, `crates/r4-web/src/console_api.rs` | Test avec fournisseur mock loopback : `/ai/models`, test de connexion, `/ai/provider` | Aucun appel réel à l'API NVIDIA sans clé utilisateur ; sélection auto Nemotron 3.5 Bolt par score |
+| 4 | Coffre de clé backend (XChaCha20-Poly1305) et rédaction | IMPLEMENTED, TESTED | `crates/r4-ai/src/vault.rs`, `crates/r4-web` | Test : aucun secret en clair sur disque/config/audit, `[clé masquée]` dans les erreurs, suppression de clé | Clé jamais renvoyée au navigateur autrement que masquée |
+| 4 | Conversations locales, contexte de scan explicite, mode hors ligne | IMPLEMENTED, TESTED | `crates/r4-ai`, `crates/r4-web/src/console_api.rs`, `crates/r4-storage` | Test : 409 `ai_disabled`, 400 `context_activation_required`, 404 scan, suppression en cascade, `/ai/data` préserve la clé | Aucune action système ni lancement de scan par l'IA |
+| 5 | Service en arrière-plan, `ro0t dashboard`, tray, `stop`, `autostart` | IMPLEMENTED, TESTED (partiel) | `apps/ro0t/src/bootstrap.rs`, `crates/r4-web/src/tray.rs`, `crates/r4-cli` | Tests unitaires tray (tooltip, lignes d'état, texte de confirmation), tests CLI `dashboard`/`stop`, `autostart status` en lecture seule | Icône tray native Windows uniquement ; Linux/macOS sans icône native (service conservé) ; autostart non muté par les tests ; clic réel sur l'icône non automatisé |
+| 6 | Sécurité et conformité (voir `SECURITY_MODEL.md`) | IMPLEMENTED, TESTED | `crates/r4-web`, `crates/r4-ai` | Tests d'intégration : auth/Host/Origin, validation, LAN opt-in, rédaction, audit | Évasion/raw/SYN réservés et non implémentés |
+| 7 | Documentation (README, CONSOLE, DATABASE, SECURITY_MODEL, AUDIT_PARITE_NMAP) | IMPLEMENTED | `docs/`, `README.md` | Relecture croisée avec le code et les tests | — |
+
+### Preuves de validation (2026-12-25, Windows)
+
+- `cargo fmt --all` : OK.
+- `cargo clippy --workspace --all-targets -- -D warnings` : 0 avertissement.
+- `cargo test --workspace` : **131 tests réussis** (dont `r4-web` 11 unitaires
+  + 6 tests d'intégration dans `crates/r4-web/tests/console_api.rs`, `r4-ai`,
+  `r4-storage`, `r4-network`, `r4-jobs` et `apps/ro0t/tests/cli.rs`).
+- `npm run build` dans `web/console` : TypeScript + Vite OK.
+- Parcours UI rejoué manuellement dans Chrome headless le 2026-12-25 : 15 routes
+  sans erreur console, scan TCP loopback en 2 étapes (plan → confirmation),
+  tâche terminée, historique, rapports texte/CSV/HTML, script NSE intégré et
+  AI Hub hors ligne. Ce parcours manuel n'est pas un test E2E automatisé.
+
+### Limites honnêtes
+
+- Parité Nmap complète **non atteinte** : pas de SYN/raw sockets, pas
+  d'évasion, pas de moteur NSE complet, pas de découverte LAN par défaut.
+- Tray natif : Windows uniquement ; sous Linux et macOS le service démarre sans
+  icône (repli documenté). Le code source macOS reste conservé.
+- Le test de l'IA utilise un fournisseur mock local ; aucun test live NVIDIA
+  n'est automatisé.
+- Aucun test navigateur E2E automatisé de l'interface React (seuls le build,
+  les API et un parcours manuel sont vérifiés).
+
+## Socle existant (avant les Lots 1 à 7)
+
 | Fonctionnalité | Statut | Emplacement | Preuve / tests | Linux | Windows | macOS | Limites et prochaine étape |
 |---|---|---|---|---|---|---|---|
 | Workspace Rust et CLI | IMPLEMENTED | `Cargo.toml`, `apps/ro0t`, `crates/r4-cli` | `fmt`, `clippy -D warnings`, `cargo test`; CI GitHub Actions | VERIFIED (CI) | VERIFIED | NOT TESTED | macOS non distribué |
 | Inventaire d'interfaces | IMPLEMENTED | `crates/r4-platform` | Tests d'énumération et calcul subnet | VERIFIED (CI) | VERIFIED | NOT TESTED | Passif uniquement |
-| Découverte d'hôtes loopback | PARTIAL | `crates/r4-network` | Test timeout + non-loopback `Uncertain` | VERIFIED (CI) | VERIFIED | NOT TESTED | Sondes actives hors loopback interdites |
-| TCP Connect loopback | IMPLEMENTED | `crates/r4-network`, `crates/r4-core` | Tests listener local, classification, annulation | VERIFIED (CI) | VERIFIED | NOT TESTED | Cibles non-loopback refusées |
+| Découverte d'hôtes loopback | PARTIAL | `crates/r4-network` | Test timeout + non-loopback `Uncertain` | VERIFIED (CI) | VERIFIED | NOT TESTED | Sondes actives hors loopback soumises à opt-in explicite |
+| TCP Connect loopback | IMPLEMENTED | `crates/r4-network`, `crates/r4-core` | Tests listener local, classification, annulation | VERIFIED (CI) | VERIFIED | NOT TESTED | Cibles non-loopback refusées sans opt-in |
 | TCP SYN/ACK/FIN/NULL/Xmas | NOT STARTED | — | Aucun moteur ni test | NOT TESTED | NOT TESTED | NOT TESTED | Pas de raw sockets ni d'évasion |
 | UDP loopback | IMPLEMENTED | `crates/r4-network` | Tests IPv4/IPv6 validation, erreurs, réponse `Open` | VERIFIED (CI) | VERIFIED | NOT TESTED | Max 64 ports, loopback uniquement |
 | Détection de services (bannières) | PARTIAL | `crates/r4-network` | Tests assainissement ANSI, SSH passif, HTTP `Server:` | VERIFIED (CI) | VERIFIED | NOT TESTED | Signatures de base uniquement (SSH/HTTP/FTP/SMTP/POP3/IMAP/Redis) |
@@ -21,30 +73,28 @@ une compilation seule ne suffit pas.
 | Audit complet loopback | IMPLEMENTED | `apps/ro0t` | `scan --kind complete` (TCP persisté + services + OS + heuristiques) | VERIFIED (CI) | VERIFIED | NOT TESTED | Loopback uniquement |
 | Configuration TOML (`settings`/`config`) | IMPLEMENTED | `crates/r4-common`, `apps/ro0t` | Tests round-trip, validation, sauvegarde atomique | VERIFIED (CI) | VERIFIED | NOT TESTED | Aucun secret stocké dans TOML |
 | TUI interactive par menu | IMPLEMENTED | `crates/r4-tui`, `apps/ro0t` | Tests rendu, parsing choix, EOF | VERIFIED (CI) | VERIFIED | NOT TESTED | Menu texte ; tableau de bord Ratatui non requis |
-| NVIDIA AI (client optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | VERIFIED (CI) | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
-| SQLite / historique / `analyze` | PARTIAL | `crates/r4-storage`, `apps/ro0t` | Tests migrations v1→v2, round-trip scans/tâches/préférences, `summarize_scan` | VERIFIED (CI, v1) | VERIFIED | NOT TESTED | Schéma v2 (`console_jobs`, `console_preferences`) ; backup/restauration et purge automatique absents |
-| Rapports JSON/HTML/TXT | PARTIAL | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Limité aux observations TCP loopback |
+| NVIDIA AI (client CLI optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | VERIFIED (CI) | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
+| SQLite / historique / `analyze` | IMPLEMENTED | `crates/r4-storage`, `apps/ro0t` | Tests migrations v1→v2→v3, round-trip scans/tâches/préférences, `summarize_scan` | VERIFIED (CI, v1) | VERIFIED | NOT TESTED | Schéma v3 (voir `docs/DATABASE.md`) ; backup/restauration et purge automatique absents |
+| Rapports JSON/HTML/TXT | IMPLEMENTED | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Console : 7 formats (voir ci-dessus) |
 | Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.6` (4 builds, tests natifs x64, E2E npm), publication OIDC `0.1.6` avec provenance, installation globale depuis npm (`npm install -g ro0t-cli`, `ro0t --version` → `ro0t 0.1.6`) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
 | Mise à jour automatique au lancement | IMPLEMENTED | `npm/ro0t-cli/scripts/auto-update.js`, `npm/ro0t-cli/bin/ro0t.js`, `.ro0t-version` | Tests npm : SemVer, opt-out config/env, registre injoignable, tarball/archive/Manifeste invalides, remplacement réel + E2E lanceur (Windows x64 local et release Linux/Windows) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | Actif par défaut à partir de `0.1.6` ; `--version`/`--help` hors ligne ; désactivable via `auto_update = false` ou `RO0T_NO_AUTO_UPDATE=1` ; une installation `0.1.5` ou antérieure exige une dernière mise à jour npm manuelle |
-| Console locale — backend, API et tâches (Phase 1) | IMPLEMENTED | `crates/r4-web`, `crates/r4-jobs`, `apps/ro0t`, `crates/r4-cli` | Tests `r4-web` (démarrage/arrêt, auth `Host`/`Origin`/jeton, plan confirmé → tâche → scan/rapport, refus non-loopback et réglages invalides, port occupé → suivant, `ro0t stop`, seconde instance refusée, reprise des tâches inachevées) et `r4-jobs` (2 tâches actives, annulation en file, arrêt avec/sans `force`, reprise) | NOT TESTED (CI à revalider) | VERIFIED (local) | NOT TESTED | Écoute `127.0.0.1` uniquement, 2 tâches actives max, seule la tâche `tcp_scan` ; Ctrl+C interactif non vérifié par automatisation |
-| Console locale — interface React embarquée (Phase 1) | IMPLEMENTED | `web/console`, `crates/r4-web/build.rs` | `npm run build` (TypeScript + Vite), vérifications locales dans le navigateur (connexion par jeton, Accueil, Scanner de ports, Tâches, Historique, Rapports, Paramètres, Stockage local, Quitter Ro0t, pages Phase 2/3 en présentation) | NOT TESTED | VERIFIED (local) | NOT TESTED | Assets embarqués dans le binaire ; modules Phase 2/3 non fonctionnels |
-| CI / release — assets console embarqués | PARTIAL | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Étapes Node 24 + `npm ci && npm run build` ajoutées avant les builds Rust, `RO0T_REQUIRE_CONSOLE=1` | NOT TESTED | NOT TESTED | NON DISTRIBUÉ | Workflows modifiés non encore exécutés ; aucune release ni publication effectuée pour la Phase 1 |
+| CI / release — assets console embarqués | PARTIAL | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Étapes Node 24 + `npm ci && npm run build` ajoutées avant les builds Rust, `RO0T_REQUIRE_CONSOLE=1` | NOT TESTED | NOT TESTED | NON DISTRIBUÉ | Workflows modifiés non encore exécutés ; aucune release ni publication effectuée pour la console |
 | Traceroute / cartographie / CVE | NOT STARTED | — | Aucun moteur | NOT TESTED | NOT TESTED | NOT TESTED | Hors périmètre actuel |
 
 ## Suite prévue
 
-- **Phase 2** : modules de découverte réseau, scanner réseau, explorateur de
-  services et explorateur d'hôtes dans la console (sondes loopback d'abord,
-  découverte LAN RFC1918 uniquement sur opt-in explicite).
-- **Phase 3** : Ro0t AI Hub (fournisseurs NVIDIA d'abord, clés stockées côté
-  backend et jamais exposées au navigateur, conversations en streaming,
-  profils, bibliothèque de prompts, base de connaissances locale, sans
-  lancement de scans ni actions système par l'IA).
-- **Phase 4** : finitions, tests E2E et passe de sécurité.
+- **Validation croisée** : exécuter la CI complète (Linux/Windows) sur les
+  Lots 1 à 7, puis ajouter des tests navigateur E2E automatisés de l'interface
+  React.
+- **Tray Linux/macOS** : ajouter une icône native (tray-icon/StatusNotifier)
+  en conservant le repli actuel sans icône.
+- **Parité Nmap** : n'ajouter SYN/raw, évasion ou NSE étendu que sur
+  justification, avec environnements de test autorisés dédiés et sans
+  revendiquer la parité avant preuves.
 
-La Phase 1 (console locale) est intégrée à la branche `main` et n'est pas
-encore publiée dans le paquet npm `0.1.6` ni dans une release : aucune release
-ni publication npm supplémentaire n'a été effectuée.
+Les Lots 1 à 7 (console locale) sont intégrés uniquement dans l'arbre de travail
+et ne sont publiés ni dans le paquet npm `0.1.6` ni dans une release : aucune
+release ni publication npm supplémentaire n'a été effectuée.
 
 ## Historique de publication npm
 

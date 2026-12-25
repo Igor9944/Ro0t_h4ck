@@ -21,6 +21,15 @@ Le fichier est créé sans écrasement (`create_new`). Si le chemin existe déj�
 la commande retourne une erreur; choisissez un autre nom. Les répertoires
 parents sont créés si nécessaire.
 
-Les rapports professionnels enrichis (hôtes, services, estimations OS,
-vulnérabilités, topologie, briefings NVIDIA) dépendront des moteurs qui ne sont
-pas encore implémentés. Le rapport HTML échappe les champs textuels avant rendu.
+Les rapports professionnels enrichis (topologie, briefings NVIDIA, base CVE)
+dépendront des moteurs qui ne sont pas encore implémentés. Le rapport HTML
+échappe les champs textuels avant rendu.
+
+## Console locale (v1.0)
+
+La console expose les rapports via `GET /api/v1/reports/{id}` avec un paramètre
+`format` parmi 7 familles : `json`, `text`/`txt`, `html`/`htm`, `xml`,
+`normal`/`nmap`, `grepable`/`grep`/`gnmap`, et `csv`, plus un filtre d'hôte et
+un mode aperçu ou téléchargement (`Content-Disposition`, `nosniff`). Le format
+style Nmap est un rendu textuel inspiré de la présentation Nmap, pas une
+compatibilité Nmap revendiquée. Détails : [CONSOLE.md](CONSOLE.md).

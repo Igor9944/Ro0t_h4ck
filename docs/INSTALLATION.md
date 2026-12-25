@@ -209,10 +209,13 @@ réessayez. L'installeur reste la seule étape qui télécharge du code natif.
   (ou signalée `Uncertain` sans sonde pour `--kind hosts`).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et base CVE : non implémentés.
-- Console locale (Phase 1) : `ro0t dashboard` écoute uniquement `127.0.0.1`
-  avec un jeton par lancement, limite les tâches à 2 simultanées (`tcp_scan`
-  seule) et ne stocke aucune clé IA ; les modules Phase 2/3 sont des pages de
-  présentation.
+- Console locale (v1.0, Lots 1 à 7) : `ro0t dashboard` démarre un
+  service détaché qui écoute uniquement sur `127.0.0.1` avec un jeton par
+  lancement, limite les tâches à 2 simultanées (7 types de tâches), accepte le
+  LAN privé uniquement avec `allow_lan=true` + `confirm_authorized=true`, et
+  stocke la clé IA chiffrée côté backend (jamais dans l'interface). Les 14
+  modules sont fonctionnels ; la parité Nmap complète n'est pas revendiquée et
+  les paquets bruts/évasion restent non implémentés.
 - `ro0t update` et le client IA optionnel (`ai --action briefing|explain` sur
   UUID) requièrent `curl` dans le PATH ; Windows 10+ l'inclut. L'explication
   de port (`ro0t ai --action explain --target 22`) fonctionne hors ligne. La
@@ -238,10 +241,10 @@ RO0T_TEST_PLATFORM=linux RO0T_TEST_ARCH=x64 \
   npm test --prefix npm/ro0t-cli
 ```
 
-Pour compiler la console locale embarquée (Phase 1, intégrée à `main`), Node.js 24 et npm sont requis pour l'étape `web/console` ;
+Pour compiler la console locale embarquée (v1.0, intégrée à `main`), Node.js 24 et npm sont requis pour l'étape `web/console` ;
 `RO0T_REQUIRE_CONSOLE=1` fait échouer le build si `web/console/dist` est absent
 (sinon un HTML de repli « interface non compilée » est embarqué). Le paquet npm
-publié `0.1.6` ne contient pas encore la console Phase 1.
+publié `0.1.6` ne contient pas encore la console v1.0.
 
 Sous Windows, utilisez `target\release\ro0t.exe`, `RO0T_TEST_PLATFORM=win32`
 et `RO0T_TEST_ARCH=x64`. Le test d'intégration est ignoré automatiquement

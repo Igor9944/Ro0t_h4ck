@@ -2,19 +2,21 @@ use crate::{
     CONSOLE_SERVICE_NAME,
     assets::CONSOLE_EMBEDDED,
     error::ApiError,
-    state::{AppState, PendingPlan, generate_token, now_unix_ms},
+    state::{AppState, PendingPlan, PendingScanConfig, generate_token, now_unix_ms},
 };
 use axum::{
     Json,
     extract::{Path as AxumPath, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::StatusCode,
 };
 use r4_common::AppConfig;
 use r4_core::prepare_tcp_scan;
-use r4_domain::{PortStatus, ScanLifecycle, ScanPlan, ScanProfile, parse_ports};
+use r4_domain::{
+    PortStatus, ScanLifecycle, ScanPlan, ScanProfile,
+    console::{ScanJobConfig, ScanJobRequest, validate_scan_request},
+    parse_ports,
+};
 use r4_jobs::TcpScanConfig;
-use r4_report::{ReportFormat, render};
 use r4_storage::{JobRecord, MAX_JOB_HISTORY, ScanRecord};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -27,7 +29,6 @@ use uuid::Uuid;
 
 const PLAN_TTL_MS: i64 = 10 * 60 * 1_000;
 const MAX_PENDING_PLANS: usize = 64;
-const MAX_API_SCANS: usize = 200;
 
 #[derive(Debug, Serialize)]
 pub struct HealthResponse {
@@ -65,10 +66,17 @@ pub struct StatusResponse {
     pub latest_scan: Option<ScanSummary>,
     pub shutting_down: bool,
     pub console_embedded: bool,
+    pub platform: &'static str,
+    pub tray_supported: bool,
+    pub ai_key_configured: bool,
+    pub ai_model_mode: String,
+    pub ai_model_resolved: Option<String>,
+    pub ai_model_reason: Option<String>,
+    pub private_lan_opt_in_available: bool,
 }
 
 pub async fn status(State(state): State<Arc<AppState>>) -> Result<Json<StatusResponse>, ApiError> {
-    let (schema_version, scan_count, job_count, latest_scan, jobs) = {
+    let (schema_version, scan_count, job_count, latest_scan, jobs, provider) = {
         let database = state.db();
         (
             database.schema_version()?,
@@ -76,6 +84,7 @@ pub async fn status(State(state): State<Arc<AppState>>) -> Result<Json<StatusRes
             database.count_jobs()?,
             database.list_scans(1)?.into_iter().next(),
             database.list_jobs(MAX_JOB_HISTORY)?,
+            database.get_ai_provider("nvidia")?,
         )
     };
     let active_jobs: Vec<JobRecord> = jobs
@@ -83,6 +92,7 @@ pub async fn status(State(state): State<Arc<AppState>>) -> Result<Json<StatusRes
         .filter(|job| job.status.is_active())
         .collect();
     let elapsed_ms = (now_unix_ms() - state.started_at_unix_ms).max(0);
+    let ai_key_configured = state.vault.has_secret();
     Ok(Json(StatusResponse {
         service: CONSOLE_SERVICE_NAME,
         version: state.version.clone(),
@@ -101,7 +111,33 @@ pub async fn status(State(state): State<Arc<AppState>>) -> Result<Json<StatusRes
         latest_scan: latest_scan.as_ref().map(ScanSummary::from),
         shutting_down: state.is_shutting_down(),
         console_embedded: CONSOLE_EMBEDDED,
+        platform: platform_name(),
+        tray_supported: cfg!(target_os = "windows"),
+        ai_key_configured,
+        ai_model_mode: provider
+            .as_ref()
+            .map(|record| record.model_mode.clone())
+            .unwrap_or_else(|| "auto".to_owned()),
+        ai_model_resolved: provider
+            .as_ref()
+            .and_then(|record| record.model_resolved.clone()),
+        ai_model_reason: provider
+            .as_ref()
+            .and_then(|record| record.model_reason.clone()),
+        private_lan_opt_in_available: true,
     }))
+}
+
+fn platform_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        "unsupported"
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,92 +191,6 @@ pub struct LimitQuery {
 }
 
 #[derive(Debug, Serialize)]
-pub struct ScansResponse {
-    pub scans: Vec<ScanSummary>,
-}
-
-pub async fn list_scans(
-    State(state): State<Arc<AppState>>,
-    Query(query): Query<LimitQuery>,
-) -> Result<Json<ScansResponse>, ApiError> {
-    let limit = query.limit.unwrap_or(20).clamp(1, MAX_API_SCANS);
-    let scans = {
-        let database = state.db();
-        database.list_scans(limit)?
-    };
-    Ok(Json(ScansResponse {
-        scans: scans.iter().map(ScanSummary::from).collect(),
-    }))
-}
-
-pub async fn get_scan(
-    State(state): State<Arc<AppState>>,
-    AxumPath(id): AxumPath<Uuid>,
-) -> Result<Json<ScanRecord>, ApiError> {
-    let scan = {
-        let database = state.db();
-        database.get_scan(id)?
-    };
-    scan.map(Json)
-        .ok_or_else(|| ApiError::not_found("scan introuvable"))
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ReportQuery {
-    pub format: Option<String>,
-    pub download: Option<bool>,
-}
-
-pub async fn get_report(
-    State(state): State<Arc<AppState>>,
-    AxumPath(id): AxumPath<Uuid>,
-    Query(query): Query<ReportQuery>,
-) -> Result<Response, ApiError> {
-    let normalized = query
-        .format
-        .as_deref()
-        .unwrap_or("text")
-        .trim()
-        .to_ascii_lowercase();
-    let (format, content_type, extension) = match normalized.as_str() {
-        "text" | "txt" => (ReportFormat::Text, "text/plain; charset=utf-8", "txt"),
-        "json" => (
-            ReportFormat::Json,
-            "application/json; charset=utf-8",
-            "json",
-        ),
-        "html" => (ReportFormat::Html, "text/html; charset=utf-8", "html"),
-        other => {
-            return Err(ApiError::bad_request(
-                "invalid_format",
-                format!("format de rapport non pris en charge: {other}"),
-            ));
-        }
-    };
-    let scan = {
-        let database = state.db();
-        database.get_scan(id)?
-    }
-    .ok_or_else(|| ApiError::not_found("scan introuvable"))?;
-    let content = render(&scan, format)?;
-    let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    let disposition = if query.download.unwrap_or(false) {
-        "attachment"
-    } else {
-        "inline"
-    };
-    let disposition_value = format!(
-        "{disposition}; filename=\"ro0t-report-{}.{extension}\"",
-        scan.id
-    );
-    let disposition_header = HeaderValue::from_str(&disposition_value)
-        .map_err(|error| ApiError::internal("report_error", error))?;
-    headers.insert(header::CONTENT_DISPOSITION, disposition_header);
-    Ok((headers, content).into_response())
-}
-
-#[derive(Debug, Serialize)]
 pub struct SettingsView {
     pub default_profile: String,
     pub default_timeout_ms: u64,
@@ -264,6 +214,7 @@ pub struct UpdateSettingsRequest {
     pub default_timeout_ms: Option<u64>,
     pub default_concurrency: Option<usize>,
     pub auto_update: Option<bool>,
+    pub ai_enabled: Option<bool>,
 }
 
 fn settings_response(state: &AppState, config: &AppConfig) -> SettingsResponse {
@@ -322,6 +273,13 @@ pub async fn update_settings(
                 if value { "true" } else { "false" },
             )?;
         }
+        if let Some(value) = request.ai_enabled {
+            apply_setting(
+                &mut config,
+                "ai_enabled",
+                if value { "true" } else { "false" },
+            )?;
+        }
         config
             .save(&state.config_path)
             .map_err(|error| ApiError::internal("config_save_error", error))?;
@@ -344,18 +302,44 @@ pub struct StorageInfoResponse {
     pub runtime_file_present: bool,
     pub console_embedded: bool,
     pub retention_note: &'static str,
+    pub structured_scan_count: usize,
+    pub archived_scan_count: usize,
+    pub profile_count: usize,
+    pub target_group_count: usize,
+    pub conversation_count: usize,
+    pub message_count: usize,
+    pub ai_key_configured: bool,
+    pub nse_scripts_dir: Option<String>,
+    pub audit_log_present: bool,
 }
 
 pub async fn storage_info(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<StorageInfoResponse>, ApiError> {
-    let (schema_version, scan_count, job_count, preference_count) = {
+    let (
+        schema_version,
+        scan_count,
+        job_count,
+        preference_count,
+        structured_scan_count,
+        archived_scan_count,
+        profile_count,
+        target_group_count,
+        conversation_count,
+        message_count,
+    ) = {
         let database = state.db();
         (
             database.schema_version()?,
             database.count_scans()?,
             database.count_jobs()?,
             database.list_preferences()?.len(),
+            database.count_scan_results()?,
+            database.count_archived_results()?,
+            database.list_profiles()?.len(),
+            database.list_target_groups()?.len(),
+            database.count_conversations()?,
+            database.count_messages()?,
         )
     };
     Ok(Json(StorageInfoResponse {
@@ -370,7 +354,19 @@ pub async fn storage_info(
         runtime_path: state.runtime_path.display().to_string(),
         runtime_file_present: state.runtime_path.exists(),
         console_embedded: CONSOLE_EMBEDDED,
-        retention_note: "Conservation locale SQLite sans purge automatique en Phase 1.",
+        retention_note: "Données conservées localement dans SQLite sans purge automatique; supprimez les scans ou conversations depuis l'interface.",
+        structured_scan_count,
+        archived_scan_count,
+        profile_count,
+        target_group_count,
+        conversation_count,
+        message_count,
+        ai_key_configured: state.vault.has_secret(),
+        nse_scripts_dir: state
+            .nse_scripts_dir
+            .as_ref()
+            .map(|path| path.display().to_string()),
+        audit_log_present: state.audit_path.exists(),
     }))
 }
 
@@ -392,21 +388,57 @@ fn total_database_size(path: &FsPath) -> u64 {
 #[serde(deny_unknown_fields)]
 pub struct ScanPlanRequest {
     pub target: Option<String>,
+    pub targets: Option<String>,
+    pub exclude_targets: Option<String>,
+    pub allow_lan: Option<bool>,
+    pub confirm_authorized: Option<bool>,
+    pub kind: Option<String>,
     pub profile: Option<String>,
     pub ports: Option<String>,
+    pub exclude_ports: Option<String>,
+    pub protocol: Option<String>,
     pub timeout_ms: Option<u64>,
     pub max_concurrency: Option<usize>,
+    pub retries: Option<u8>,
+    pub delay_ms: Option<u64>,
+    pub resolve_dns: Option<bool>,
+    pub service_detection: Option<bool>,
+    pub os_detection: Option<bool>,
+    pub scan_method: Option<String>,
+    pub scripts: Option<Vec<String>>,
+    pub script_categories: Option<Vec<String>>,
+    pub script_args: Option<String>,
+    pub intensity: Option<u8>,
+    pub source_ip: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct PlanView {
     pub target: IpAddr,
+    pub targets: Vec<IpAddr>,
+    pub kind: String,
+    pub kind_label: String,
     pub profile: String,
+    pub protocol: String,
     pub ports: Vec<u16>,
     pub port_count: usize,
     pub timeout_ms: u64,
     pub max_concurrency: usize,
+    pub retries: u8,
+    pub delay_ms: u64,
+    pub resolve_dns: bool,
+    pub service_detection: bool,
+    pub os_detection: bool,
+    pub scan_method: String,
+    pub scripts: Vec<String>,
+    pub script_categories: Vec<String>,
+    pub script_args: String,
+    pub intensity: u8,
+    pub exclude_targets: String,
+    pub exclude_ports: String,
     pub policy: &'static str,
+    pub targets_count: usize,
+    pub touches_lan: bool,
     pub notice: &'static str,
 }
 
@@ -438,15 +470,10 @@ fn profile_name(profile: ScanProfile) -> &'static str {
 }
 
 fn resolve_scan_config(
-    state: &AppState,
+    _state: &AppState,
     request: &ScanPlanRequest,
+    app_config: &AppConfig,
 ) -> Result<TcpScanConfig, ApiError> {
-    let app_config = {
-        let _guard = state.config_guard();
-        AppConfig::load(&state.config_path)
-            .map_err(|error| ApiError::internal("config_error", error))?
-    };
-
     let target_raw = request
         .target
         .as_deref()
@@ -464,7 +491,7 @@ fn resolve_scan_config(
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "target_not_allowed",
-            "Phase 1 : seules les cibles loopback (127.0.0.0/8, ::1) sont autorisées",
+            "seules les cibles loopback (127.0.0.0/8, ::1) sont autorisées sans activation explicite du mode réseau local autorisé",
         ));
     }
 
@@ -522,6 +549,235 @@ fn resolve_scan_config(
     Ok(config)
 }
 
+fn is_legacy_plan_request(request: &ScanPlanRequest) -> bool {
+    request.kind.is_none()
+        && request.targets.is_none()
+        && request.exclude_targets.is_none()
+        && request.allow_lan.is_none()
+        && request.confirm_authorized.is_none()
+        && request.exclude_ports.is_none()
+        && request.protocol.is_none()
+        && request.retries.is_none()
+        && request.delay_ms.is_none()
+        && request.resolve_dns.is_none()
+        && request.service_detection.is_none()
+        && request.os_detection.is_none()
+        && request.scan_method.is_none()
+        && request.scripts.is_none()
+        && request.script_categories.is_none()
+        && request.script_args.is_none()
+        && request.intensity.is_none()
+        && request.source_ip.is_none()
+}
+
+const BUILTIN_UNIFIED_PROFILES: &[&str] = &[
+    "quick",
+    "standard",
+    "top100",
+    "full",
+    "service",
+    "discovery",
+];
+
+fn validation_error(error: r4_domain::console::ScanValidationError) -> ApiError {
+    use r4_domain::console::ScanValidationError;
+    let code = match &error {
+        ScanValidationError::AuthorizationRequired(_) | ScanValidationError::PublicTarget(_) => {
+            "target_not_allowed"
+        }
+        ScanValidationError::UnsupportedMethod(_) => "unsupported_method",
+        ScanValidationError::TooManyTargets { .. } => "too_many_targets",
+        _ => "invalid_plan",
+    };
+    ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, code, error.to_string())
+}
+
+fn resolve_unified_config(
+    state: &AppState,
+    request: &ScanPlanRequest,
+    app_config: &AppConfig,
+) -> Result<ScanJobConfig, ApiError> {
+    let raw_profile = request
+        .profile
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(&app_config.default_profile)
+        .to_ascii_lowercase();
+    let mut stored_profile: Option<String> = None;
+    let mut ports = request.ports.clone();
+    let mut validation_profile = raw_profile.clone();
+    if raw_profile == "custom" {
+        if ports
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_none()
+        {
+            return Err(ApiError::bad_request(
+                "ports_required",
+                "des ports sont requis pour le profil custom",
+            ));
+        }
+        validation_profile = "quick".to_owned();
+        stored_profile = Some("custom".to_owned());
+    } else if !BUILTIN_UNIFIED_PROFILES.contains(&raw_profile.as_str()) {
+        let record = {
+            let db = state.db();
+            db.get_profile(&raw_profile)
+                .map_err(|error| ApiError::internal("profile_error", error))?
+        }
+        .ok_or_else(|| {
+            ApiError::bad_request(
+                "invalid_profile",
+                format!(
+                    "profil inconnu: {raw_profile} (profils: quick, standard, top100, full, service, discovery, custom ou profil enregistré)"
+                ),
+            )
+        })?;
+        if ports
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_none()
+            && !record.ports.trim().is_empty()
+        {
+            ports = Some(record.ports.clone());
+        }
+        validation_profile = "quick".to_owned();
+        stored_profile = Some(record.id);
+    }
+    let targets_spec = request
+        .targets
+        .clone()
+        .or_else(|| request.target.clone())
+        .unwrap_or_else(|| "127.0.0.1".to_owned());
+    let unified = ScanJobRequest {
+        kind: request.kind.clone(),
+        targets: Some(targets_spec),
+        exclude_targets: request.exclude_targets.clone(),
+        allow_lan: request.allow_lan.unwrap_or(false),
+        confirm_authorized: request.confirm_authorized.unwrap_or(false),
+        profile: Some(validation_profile),
+        ports,
+        exclude_ports: request.exclude_ports.clone(),
+        protocol: request.protocol.clone(),
+        timeout_ms: Some(request.timeout_ms.unwrap_or(app_config.default_timeout_ms)),
+        max_concurrency: Some(
+            request
+                .max_concurrency
+                .unwrap_or(app_config.default_concurrency),
+        ),
+        retries: request.retries,
+        delay_ms: request.delay_ms,
+        resolve_dns: request.resolve_dns,
+        service_detection: request.service_detection,
+        os_detection: request.os_detection,
+        scan_method: request.scan_method.clone(),
+        scripts: request.scripts.clone(),
+        script_categories: request.script_categories.clone(),
+        script_args: request.script_args.clone(),
+        intensity: request.intensity,
+        source_ip: request.source_ip.clone(),
+    };
+    let mut config = validate_scan_request(unified).map_err(validation_error)?;
+    if let Some(profile) = stored_profile {
+        config.profile = profile;
+    }
+    Ok(config)
+}
+
+pub(crate) fn append_audit(state: &AppState, event: &str, details: serde_json::Value) {
+    let line = serde_json::json!({
+        "timestamp_unix_ms": now_unix_ms(),
+        "event": event,
+        "details": details,
+    });
+    if let Some(parent) = state.audit_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&state.audit_path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{}", line);
+    }
+}
+
+fn plan_view_from_legacy(config: &TcpScanConfig) -> PlanView {
+    PlanView {
+        target: config.target,
+        targets: vec![config.target],
+        kind: "tcp_scan".to_owned(),
+        kind_label: "Scanner TCP".to_owned(),
+        profile: profile_name(config.profile).to_owned(),
+        protocol: "tcp".to_owned(),
+        ports: config.ports.clone(),
+        port_count: config.ports.len(),
+        timeout_ms: config.timeout_ms,
+        max_concurrency: config.max_concurrency,
+        retries: 0,
+        delay_ms: 0,
+        resolve_dns: false,
+        service_detection: false,
+        os_detection: false,
+        scan_method: "connect".to_owned(),
+        scripts: Vec::new(),
+        script_categories: Vec::new(),
+        script_args: String::new(),
+        intensity: 3,
+        exclude_targets: String::new(),
+        exclude_ports: String::new(),
+        policy: "loopback_only",
+        targets_count: 1,
+        touches_lan: false,
+        notice: "Sondage loopback uniquement. Confirmez ce plan pour lancer la tâche en arrière-plan.",
+    }
+}
+
+fn plan_view_from_unified(config: &ScanJobConfig) -> PlanView {
+    PlanView {
+        target: config
+            .targets
+            .first()
+            .copied()
+            .unwrap_or_else(|| IpAddr::from([127, 0, 0, 1])),
+        targets: config.targets.clone(),
+        kind: config.kind.as_str().to_owned(),
+        kind_label: config.kind.label().to_owned(),
+        profile: config.profile.clone(),
+        protocol: config.protocol.as_str().to_owned(),
+        ports: config.ports.clone(),
+        port_count: config.ports.len(),
+        timeout_ms: config.timeout_ms,
+        max_concurrency: config.max_concurrency,
+        retries: config.retries,
+        delay_ms: config.delay_ms,
+        resolve_dns: config.resolve_dns,
+        service_detection: config.service_detection,
+        os_detection: config.os_detection,
+        scan_method: config.scan_method.clone(),
+        scripts: config.scripts.clone(),
+        script_categories: config.script_categories.clone(),
+        script_args: config.script_args.clone(),
+        intensity: config.intensity,
+        exclude_targets: config.exclude_targets.clone(),
+        exclude_ports: config.exclude_ports.clone(),
+        policy: config.policy.as_str(),
+        targets_count: config.targets.len(),
+        touches_lan: config.touches_lan(),
+        notice: if config.touches_lan() {
+            "Cible(s) du réseau local privé explicitement autorisée(s) : sondes actives bornées et journalisées dans audit.jsonl. Confirmez ce plan pour lancer la tâche."
+        } else {
+            "Cible(s) loopback. Confirmez ce plan pour lancer la tâche en arrière-plan."
+        },
+    }
+}
+
 pub async fn create_scan_plan(
     State(state): State<Arc<AppState>>,
     Json(request): Json<ScanPlanRequest>,
@@ -533,7 +789,20 @@ pub async fn create_scan_plan(
             "le serveur est en cours d'arrêt",
         ));
     }
-    let config = resolve_scan_config(&state, &request)?;
+    let app_config = {
+        let _guard = state.config_guard();
+        AppConfig::load(&state.config_path)
+            .map_err(|error| ApiError::internal("config_error", error))?
+    };
+    let (resolved, plan_view) = if is_legacy_plan_request(&request) {
+        let config = resolve_scan_config(&state, &request, &app_config)?;
+        let view = plan_view_from_legacy(&config);
+        (PendingScanConfig::Legacy(config), view)
+    } else {
+        let config = resolve_unified_config(&state, &request, &app_config)?;
+        let view = plan_view_from_unified(&config);
+        (PendingScanConfig::Unified(Box::new(config)), view)
+    };
     let token = generate_token();
     let now = now_unix_ms();
     let expires_at = now.saturating_add(PLAN_TTL_MS);
@@ -551,7 +820,7 @@ pub async fn create_scan_plan(
         plans.insert(
             token.clone(),
             PendingPlan {
-                config: config.clone(),
+                config: resolved,
                 created_at_unix_ms: now,
                 expires_at_unix_ms: expires_at,
             },
@@ -560,16 +829,7 @@ pub async fn create_scan_plan(
     Ok(Json(ScanPlanPreview {
         confirmation_token: token,
         expires_in_seconds: u64::try_from(PLAN_TTL_MS / 1_000).unwrap_or(0),
-        plan: PlanView {
-            target: config.target,
-            profile: profile_name(config.profile).to_owned(),
-            ports: config.ports.clone(),
-            port_count: config.ports.len(),
-            timeout_ms: config.timeout_ms,
-            max_concurrency: config.max_concurrency,
-            policy: "loopback_only",
-            notice: "Phase 1 : sondage loopback uniquement. Confirmez ce plan pour lancer la tâche en arrière-plan.",
-        },
+        plan: plan_view,
     }))
 }
 
@@ -616,8 +876,30 @@ pub async fn create_job(
         }
         plan
     };
-    let job = state.jobs.submit_tcp_scan(plan.config)?;
-    Ok((StatusCode::ACCEPTED, Json(job)))
+    match plan.config {
+        PendingScanConfig::Legacy(config) => {
+            let job = state.jobs.submit_tcp_scan(config)?;
+            Ok((StatusCode::ACCEPTED, Json(job)))
+        }
+        PendingScanConfig::Unified(config) => {
+            let config = *config;
+            let touches_lan = config.touches_lan();
+            let audit_details = serde_json::json!({
+                "kind": config.kind.as_str(),
+                "target_spec": config.target_spec,
+                "targets": config.targets.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "policy": config.policy.as_str(),
+                "ports_count": config.ports.len(),
+                "scripts": config.scripts,
+                "explicit_authorization_confirmed": true,
+            });
+            let job = state.jobs.submit_scan(config)?;
+            if touches_lan {
+                append_audit(&state, "authorized_lan_scan_queued", audit_details);
+            }
+            Ok((StatusCode::ACCEPTED, Json(job)))
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]

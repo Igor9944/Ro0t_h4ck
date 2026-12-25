@@ -191,8 +191,10 @@ function StorageContent({ storage }: { storage: StorageInfo }) {
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-faint">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        Sauvegarder ou déplacer ces fichiers n’est nécessaire que pour conserver l’historique ou la
-        configuration entre machines. Aucune donnée n’est transmise à un service distant en Phase 1.
+        Sauvegarder ou déplacer ces fichiers n’est nécessaire que pour conserver l’historique, les
+        conversations ou la configuration entre machines. Aucune donnée n’est transmise à un
+        service distant, sauf le contexte de scan explicitement activé dans le Ro0t AI Hub vers le
+        fournisseur IA configuré.
       </p>
     </div>
   );

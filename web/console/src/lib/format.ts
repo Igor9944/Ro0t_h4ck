@@ -200,6 +200,12 @@ export function progressPercent(job: JobRecord): number {
 }
 
 export function targetLabel(job: JobRecord): string {
+  if (typeof job.config.target_spec === 'string' && job.config.target_spec.trim()) {
+    return job.config.target_spec;
+  }
+  if (Array.isArray(job.config.targets) && job.config.targets.length > 0) {
+    return job.config.targets.join(', ');
+  }
   return typeof job.config.target === 'string' ? job.config.target : '—';
 }
 
@@ -216,4 +222,112 @@ export function truncatePorts(ports: number[], max = 12): string {
     return ports.join(', ');
   }
   return `${ports.slice(0, max).join(', ')} … (+${ports.length - max})`;
+}
+
+function normalizeLifecycle(state: string): ScanLifecycle | null {
+  const normalized = `${state.charAt(0).toUpperCase()}${state.slice(1).toLowerCase()}`;
+  const known: ScanLifecycle[] = [
+    'Created',
+    'Validating',
+    'AwaitingConfirmation',
+    'Queued',
+    'Running',
+    'ProcessingResults',
+    'Persisting',
+    'Completed',
+    'Partial',
+    'Failed',
+    'Cancelled',
+  ];
+  return (known as string[]).includes(normalized) ? (normalized as ScanLifecycle) : null;
+}
+
+export function outcomeStateLabel(state: string): string {
+  const lifecycle = normalizeLifecycle(state);
+  return lifecycle ? scanStateLabel(lifecycle) : state;
+}
+
+export function outcomeStateTone(state: string): Tone {
+  const lifecycle = normalizeLifecycle(state);
+  return lifecycle ? scanStateTone(lifecycle) : 'info';
+}
+
+export function kindLabel(kind: string): string {
+  switch (kind) {
+    case 'tcp_scan':
+      return 'Scanner TCP';
+    case 'udp_scan':
+      return 'Scanner UDP';
+    case 'host_discovery':
+      return 'Découverte d’hôtes';
+    case 'service_scan':
+      return 'Détection de services';
+    case 'os_scan':
+      return 'Détection de système';
+    case 'complete_scan':
+      return 'Scan complet';
+    case 'nse_scan':
+      return 'Scripts NSE';
+    default:
+      return kind;
+  }
+}
+
+export function observedStateLabel(state: string | undefined | null): string {
+  switch (state) {
+    case 'open':
+      return 'Ouvert';
+    case 'closed':
+      return 'Fermé';
+    case 'filtered':
+      return 'Filtré';
+    case 'timed_out':
+      return 'Délai dépassé';
+    case 'open_or_filtered':
+      return 'Ouvert ou filtré';
+    case 'unknown':
+      return 'Inconnu';
+    default:
+      return state || '—';
+  }
+}
+
+export function observedStateTone(state: string | undefined | null): Tone {
+  switch (state) {
+    case 'open':
+      return 'mint';
+    case 'open_or_filtered':
+      return 'info';
+    case 'filtered':
+    case 'timed_out':
+      return 'warning';
+    case 'closed':
+      return 'muted';
+    default:
+      return 'info';
+  }
+}
+
+export function availabilityLabel(value: string): string {
+  switch (value) {
+    case 'Available':
+      return 'Disponible';
+    case 'Uncertain':
+      return 'Incertain';
+    case 'NotObserved':
+      return 'Non observé';
+    default:
+      return value;
+  }
+}
+
+export function availabilityTone(value: string): Tone {
+  switch (value) {
+    case 'Available':
+      return 'mint';
+    case 'Uncertain':
+      return 'warning';
+    default:
+      return 'muted';
+  }
 }

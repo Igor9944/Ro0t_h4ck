@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+r4-domain = { path = "../r4-domain" }
 r4-storage = { path = "../r4-storage" }
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-r4-domain = { path = "../r4-domain" }
 uuid.workspace = true

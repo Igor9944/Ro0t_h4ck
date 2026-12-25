@@ -6,10 +6,13 @@ edition = "2024"
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
+r4-ai = { path = "../r4-ai" }
 r4-common = { path = "../r4-common" }
 r4-core = { path = "../r4-core" }
 r4-domain = { path = "../r4-domain" }
 r4-jobs = { path = "../r4-jobs" }
+r4-network = { path = "../r4-network" }
+r4-platform = { path = "../r4-platform" }
 r4-report = { path = "../r4-report" }
 r4-storage = { path = "../r4-storage" }
 serde.workspace = true

@@ -330,6 +330,34 @@ fn parse_bool(value: &str) -> Option<bool> {
     }
 }
 
+/// Validate that an AI endpoint is HTTPS or loopback HTTP without credentials.
+pub fn validate_ai_endpoint(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 512
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return Err("URL vide ou caractères invalides".to_owned());
+    }
+    if is_safe_ai_endpoint(trimmed) {
+        Ok(())
+    } else {
+        Err(
+            "doit être une URL https:// (ou http://localhost / http://127.0.0.1 / http://[::1])"
+                .to_owned(),
+        )
+    }
+}
+
+/// Normalize a chat-completions endpoint URL (trim whitespace and trailing `/`).
+pub fn normalize_ai_endpoint(url: &str) -> Result<String, String> {
+    let trimmed = url.trim().trim_end_matches('/').to_owned();
+    validate_ai_endpoint(&trimmed)?;
+    Ok(trimmed)
+}
+
 fn is_safe_ai_endpoint(url: &str) -> bool {
     if url.is_empty() || url.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
         return false;
