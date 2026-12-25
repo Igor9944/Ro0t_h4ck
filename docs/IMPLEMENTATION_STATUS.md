@@ -39,6 +39,13 @@ Windows ainsi que par la CI GitHub Actions (Ubuntu et Windows)** le 2026-12-25
 - CI GitHub Actions (`ci.yml`, run `51843657171` sur `main`) : **9 jobs verts**
   (Quality Ubuntu/Windows, npm package Ubuntu/Windows, archives de distribution
   linux-x64/linux-arm64/windows-x64/windows-arm64, validation des archives).
+- Release `v0.2.0` (`release.yml`, run `51847021297`) : **6 jobs verts**
+  (vérification, 4 builds natifs + archives, brouillon publié) — 4 archives et
+  `release-manifest.json` publiés, SHA-256 de l'archive Windows vérifié.
+- Publication npm (`publish-npm.yml`, run `51848390709`) : `ro0t-cli@0.2.0`
+  publié (`latest`, provenance SLSA), installation réelle vérifiée sous
+  Windows x64 dans un préfixe temporaire (`ro0t --version` → `ro0t 0.2.0`,
+  `ro0t doctor`).
 - `cargo fmt --all` : OK.
 - `cargo clippy --workspace --all-targets -- -D warnings` : 0 avertissement.
 - `cargo test --workspace` : **130 tests réussis sous Linux, 131 sous Windows**
@@ -85,9 +92,9 @@ Windows ainsi que par la CI GitHub Actions (Ubuntu et Windows)** le 2026-12-25
 | NVIDIA AI (client CLI optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | VERIFIED (CI) | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
 | SQLite / historique / `analyze` | IMPLEMENTED | `crates/r4-storage`, `apps/ro0t` | Tests migrations v1→v2→v3, round-trip scans/tâches/préférences, `summarize_scan` | VERIFIED (CI, v1) | VERIFIED | NOT TESTED | Schéma v3 (voir `docs/DATABASE.md`) ; backup/restauration et purge automatique absents |
 | Rapports JSON/HTML/TXT | IMPLEMENTED | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Console : 7 formats (voir ci-dessus) |
-| Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.6` (4 builds, tests natifs x64, E2E npm), publication OIDC `0.1.6` avec provenance, installation globale depuis npm (`npm install -g ro0t-cli`, `ro0t --version` → `ro0t 0.1.6`) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
+| Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.2.0` (4 builds, tests natifs x64, E2E npm, 6 jobs verts), publication OIDC `0.2.0` avec provenance, installation réelle depuis npm dans un préfixe temporaire (`ro0t --version` → `ro0t 0.2.0`, `ro0t doctor`) ; historique `v0.1.6` (installation globale vérifiée) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
 | Mise à jour automatique au lancement | IMPLEMENTED | `npm/ro0t-cli/scripts/auto-update.js`, `npm/ro0t-cli/bin/ro0t.js`, `.ro0t-version` | Tests npm : SemVer, opt-out config/env, registre injoignable, tarball/archive/Manifeste invalides, remplacement réel + E2E lanceur (Windows x64 local et release Linux/Windows) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | Actif par défaut à partir de `0.1.6` ; `--version`/`--help` hors ligne ; désactivable via `auto_update = false` ou `RO0T_NO_AUTO_UPDATE=1` ; une installation `0.1.5` ou antérieure exige une dernière mise à jour npm manuelle |
-| CI / release — assets console embarqués | PARTIAL | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | `ci.yml` exécuté vert (run `51843657171`) : build Node 24 + `npm ci && npm run build` puis tests Rust avec `RO0T_REQUIRE_CONSOLE=1` | VERIFIED (CI build + tests ; release non exécutée pour la console) | VERIFIED (CI build + tests ; release non exécutée pour la console) | NON DISTRIBUÉ | `release.yml` pas encore déclenché pour la console ; aucune release ni publication effectuée pour la console |
+| CI / release — assets console embarqués | IMPLEMENTED, TESTED | `.github/workflows/ci.yml`, `.github/workflows/release.yml` | `ci.yml` exécuté vert (run `51843657171`) : build Node 24 + `npm ci && npm run build` puis tests Rust avec `RO0T_REQUIRE_CONSOLE=1` ; `release.yml` vert sur le tag `v0.2.0` (run `51847021297`, 4 cibles, archives + manifeste) ; publication npm `0.2.0` (run `51848390709`) et installation réelle (`ro0t 0.2.0`) | VERIFIED (CI + release) | VERIFIED (CI + release) | NON DISTRIBUÉ | Console publiée dans `0.2.0` ; pas de test E2E navigateur automatisé |
 | Traceroute / cartographie / CVE | NOT STARTED | — | Aucun moteur | NOT TESTED | NOT TESTED | NOT TESTED | Hors périmètre actuel |
 
 ## Suite prévue
@@ -120,5 +127,12 @@ release GitHub `v0.2.0`.
   npm et la release GitHub réels (`0.1.5 → 0.1.6`). Le lanceur auto-actualisable
   apparaît avec `0.1.6` : les installations `0.1.5` ou antérieures nécessitent
   une dernière mise à jour npm manuelle.
+- `0.2.0` : Ro0t Security Console v1.0 (Lots 1 à 7) — backend Axum, 14 modules
+  React embarqués dans le binaire, SQLite v3, 7 types de tâches, 7 formats de
+  rapports, service détaché/tray/`stop`/`autostart`, coffre IA chiffré, NSE en
+  bac à sable — publiée par `publish-npm.yml` (OIDC, run `51848390709`) depuis
+  la release GitHub `v0.2.0` (workflow release run `51847021297`, 4 archives +
+  manifeste) ; installation réelle vérifiée sous Windows x64 dans un préfixe
+  temporaire (`ro0t --version` → `ro0t 0.2.0`, `ro0t doctor`).
 - Le tag `v0.1.4` (ancien workflow incluant des runners macOS) n'a jamais
   donné de release ; il est remplacé par `v0.1.5`.

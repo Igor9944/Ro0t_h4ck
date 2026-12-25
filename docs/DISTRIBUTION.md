@@ -214,21 +214,27 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 
 ## Statut de validation réel
 
-- **Windows x64** : tests Rust et npm passants en local et dans GitHub Actions
-  CI ; build de release, tests natifs et tests E2E installateur/lanceur
-  réussis dans le workflow de release ; installation globale réelle depuis le
-  registre npm vérifiée (`npm install -g ro0t-cli`, `ro0t --version` →
-  `ro0t 0.1.6`, `ro0t doctor`).
+- **Windows x64 (0.2.0)** : tests Rust et npm passants en local et dans GitHub
+  Actions CI ; build de release, tests natifs et tests E2E
+  installateur/lanceur/auto-update réussis dans le workflow de release
+  `v0.2.0` (run `51847021297`, 6 jobs verts) ; archives et manifeste vérifiés
+  (SHA-256 de l'archive Windows comparé au manifeste) ; installation réelle
+  depuis le registre npm dans un préfixe temporaire vérifiée
+  (`npm install --prefix <tmp> ro0t-cli@0.2.0`, `ro0t --version` →
+  `ro0t 0.2.0`, `ro0t doctor`).
 - **Linux x64** : tests Rust, npm et archives de distribution verts dans
   GitHub Actions CI ; build de release, tests natifs et tests E2E
-  installateur/lanceur réussis dans le workflow de release.
+  installateur/lanceur/auto-update réussis dans le workflow de release
+  `v0.2.0`.
 - **Windows ARM64 et Linux ARM64** : compilés en multiplateforme et
-  empaquetés par le workflow de release (archives et SHA-256 incluses dans la
-  release `v0.1.6` et le manifeste npm) ; pas de tests exécutés sur ces
+  empaquetés par le workflow de release `v0.2.0` (archives et SHA-256 incluses
+  dans la release `v0.2.0` et le manifeste npm) ; pas de tests exécutés sur ces
   architectures.
-- **Publication npm** : `ro0t-cli@0.1.6` publié par `publish-npm.yml` via npm
-  trusted publishing (OIDC) avec `release-manifest.json` embarqué et
-  attestation de provenance SLSA.
+- **Publication npm** : `ro0t-cli@0.2.0` (dist-tag `latest`) publié par
+  `publish-npm.yml` (run `51848390709`) via npm trusted publishing (OIDC) avec
+  `release-manifest.json` embarqué et attestation de provenance SLSA.
+  Historique : `0.1.6` (même pipeline) et `0.1.5`, installation globale
+  vérifiée sous Windows x64 (`ro0t --version` → `ro0t 0.1.6`).
 - **macOS** : non distribué, aucun build.
 
 ## Tests

@@ -1028,7 +1028,7 @@ Version publiée courante : **`0.2.0`**, sur npm (`latest`) et sur GitHub Releas
 
 | Cible | État |
 |---|---|
-| Windows x64 | Distribué ; tests Rust/npm, E2E installateur/lanceur/auto-update et installation globale réelle vérifiés |
+| Windows x64 | Distribué ; tests Rust/npm, E2E installateur/lanceur/auto-update et installation réelle `0.2.0` depuis npm vérifiés (`ro0t --version` → `ro0t 0.2.0`) |
 | Linux x64 | Distribué ; tests Rust/npm en CI, builds, tests natifs et E2E installateur/lanceur/auto-update vérifiés dans la release |
 | Windows ARM64 | Compilé et empaqueté (archive + SHA-256) ; tests non exécutés sur cette architecture |
 | Linux ARM64 | Compilé et empaqueté (archive + SHA-256) ; tests non exécutés sur cette architecture |
@@ -1054,7 +1054,7 @@ Version publiée courante : **`0.2.0`**, sur npm (`latest`) et sur GitHub Releas
 - **Lot 5** : Ro0t AI Hub — coffre chiffré XChaCha20-Poly1305, clé backend masquée/rédactionnée, catalogue dynamique, sélection auto (Nemotron 3.5 Bolt favorisée par score) + manuelle, conversations locales, activation explicite du contexte, mode hors ligne, purge ;
 - **Lot 6** : service détaché `__serve`, `ro0t dashboard`, tray natif Windows (repli sans icône Linux/macOS, source macOS conservé), `ro0t stop`, `ro0t autostart` (HKCU/XDG/LaunchAgent), instance unique, port occupé, reprise `interrupted` ;
 - **Lot 7** : documentation mise à jour (`README.md`, `docs/CONSOLE.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/SECURITY_MODEL.md`, `docs/DATABASE.md`, `docs/AUDIT_PARITE_NMAP.md`) ;
-- **Validation** : CI GitHub Actions verte sur Ubuntu et Windows le 2026-12-25 (formatage, Clippy, `cargo check`, 130 tests Linux / 131 tests Windows — le test tray Windows-only ne s'exécute pas sous Linux —, build frontend embarqué et archives) ; localement sous Windows, parcours UI rejoué manuellement dans Chrome headless (15 routes, scan loopback complet en 2 étapes, jobs/historique/rapports, NSE intégré, AI Hub hors ligne) ; pas de test navigateur E2E automatisé, IA validée avec un fournisseur mock local, tray réel non cliqué automatiquement.
+- **Validation** : CI GitHub Actions verte sur Ubuntu et Windows le 2026-12-25 (formatage, Clippy, `cargo check`, 130 tests Linux / 131 tests Windows — le test tray Windows-only ne s'exécute pas sous Linux —, build frontend embarqué et archives) ; release GitHub `v0.2.0` publiée (workflow release run `51847021297` : 4 archives natives + `release-manifest.json`, SHA-256 vérifié) et `ro0t-cli@0.2.0` publié sur npm (`latest`, run `51848390709`, provenance SLSA) puis installation réelle vérifiée sous Windows x64 (`ro0t --version` → `ro0t 0.2.0`, `ro0t doctor`) ; localement sous Windows, parcours UI rejoué manuellement dans Chrome headless (15 routes, scan loopback complet en 2 étapes, jobs/historique/rapports, NSE intégré, AI Hub hors ligne) ; pas de test navigateur E2E automatisé, IA validée avec un fournisseur mock local, tray réel non cliqué automatiquement.
 
 **Non implémenté / pistes futures :**
 

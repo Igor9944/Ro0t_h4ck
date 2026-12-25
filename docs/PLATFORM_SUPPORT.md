@@ -91,20 +91,29 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   tests npm, construction des quatre archives de distribution
   (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`) et validation
   du manifeste SHA-256.
-- **Release (`v0.1.6`, `.github/workflows/release.yml`)** : vérification des
+- **Release (`v0.2.0`, `.github/workflows/release.yml`)** : run `51847021297`
+  vert (6 jobs) — vérification des versions, qualité et tests, builds des
+  quatre cibles, tests natifs et tests E2E installateur/lanceur/mise à jour npm
+  réussis sur `windows-x64` et `linux-x64`, release GitHub publiée avec les
+  quatre archives et `release-manifest.json` (SHA-256 vérifié).
+- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.2.0` (dist-tag
+  `latest`) publié via npm trusted publishing (OIDC, run `51848390709`), avec
+  `release-manifest.json` embarqué et attestation de provenance SLSA ;
+  installation réelle depuis le registre vérifiée sous Windows x64 dans un
+  préfixe temporaire (`npm install --prefix <tmp> ro0t-cli@0.2.0`,
+  `ro0t --version` → `ro0t 0.2.0`, `ro0t doctor`).
+- **Historique `v0.1.6` (`release.yml` / `publish-npm.yml`)** : vérification des
   versions, qualité et tests, builds des quatre cibles, tests natifs et tests
   E2E installateur/lanceur/mise à jour npm réussis sur `windows-x64` et
   `linux-x64`, puis release GitHub publiée avec les quatre archives et
-  `release-manifest.json`.
-- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.1.6` publié via npm
-  trusted publishing (OIDC), avec `release-manifest.json` embarqué et
-  attestation de provenance SLSA ; installation globale réelle depuis le
-  registre vérifiée sous Windows x64 (`npm install -g ro0t-cli`,
-  `ro0t --version` → `ro0t 0.1.6`, `ro0t doctor`) et mise à jour automatique
-  réelle au lancement vérifiée contre le registre npm et la release GitHub
-  (`0.1.5 → 0.1.6`, marqueur installé simulé en `0.1.5`). Le mécanisme est livré
-  à partir de `0.1.6` ; les installations antérieures nécessitent une dernière
-  mise à jour npm manuelle.
+  `release-manifest.json` ; `ro0t-cli@0.1.6` publié via npm trusted publishing
+  (OIDC) avec `release-manifest.json` embarqué et attestation de provenance
+  SLSA ; installation globale réelle depuis le registre vérifiée sous Windows
+  x64 (`npm install -g ro0t-cli`, `ro0t --version` → `ro0t 0.1.6`,
+  `ro0t doctor`) et mise à jour automatique réelle au lancement vérifiée contre
+  le registre npm et la release GitHub (`0.1.5 → 0.1.6`, marqueur installé
+  simulé en `0.1.5`). Le mécanisme est livré à partir de `0.1.6` ; les
+  installations antérieures nécessitent une dernière mise à jour npm manuelle.
 - **Console locale (v1.0, Lots 1 à 7)** : CI GitHub Actions verte sur Ubuntu et
   Windows le 2026-12-25 (run `51843657171`) — Node.js 24, `npm ci` et
   `npm run build` dans `web/console`, `RO0T_REQUIRE_CONSOLE=1`, formatage,

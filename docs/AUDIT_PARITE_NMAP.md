@@ -4,7 +4,7 @@
 **Commit audité :** `524af84` (branche `main`, arbre propre au début de l'audit)
 **Référence :** Cahier des charges « RO0T SECURITY CONSOLE » v1.0
 **Périmètre :** audit du dépôt `Igor9944/Ro0t_h4ck` uniquement. Aucun fichier du moteur, de l'API, du frontend, des dépendances, du paquet npm ou des workflows n'a été modifié lors de l'audit initial. Aucune release ni publication npm n'a été effectuée.
-**Mise à jour :** les Lots 1 à 7 ont ensuite été implémentés sur la branche `main` (poussés et validés par la CI Ubuntu/Windows le 2026-12-25) ; voir la section [11. Mise à jour post-implémentation](#11-mise-à-jour-post-implémentation--lots-1-à-7-2026-12-25). Les sections 1 à 10 restent la photo de l'audit initial au commit `524af84`.
+**Mise à jour :** les Lots 1 à 7 ont ensuite été implémentés sur la branche `main` (poussés, validés par la CI Ubuntu/Windows et publiés dans npm `0.2.0` / release GitHub `v0.2.0` le 2026-12-25) ; voir la section [11. Mise à jour post-implémentation](#11-mise-à-jour-post-implémentation--lots-1-à-7-2026-12-25). Les sections 1 à 10 restent la photo de l'audit initial au commit `524af84`.
 
 ## 1. Méthode
 
@@ -429,9 +429,11 @@ Ce plan respecte les phases du cahier des charges et l'ordre « audit avant modi
 Cette section complète l'audit initial (qui reste la photo du commit `524af84`)
 avec l'état **réel après implémentation des Lots 1 à 7** sur la branche `main`.
 Les lots sont poussés (`55082ef`, correctif de test `ff947ba`) et la CI GitHub
-Actions est verte sur Ubuntu et Windows (run `51843657171`). Aucun tag, release
-ni publication npm n'a été effectué pour ces lots ; les preuves sont locales
-(Windows) et CI (Ubuntu/Windows).
+Actions est verte sur Ubuntu et Windows (run `51843657171`). Ils sont publiés
+dans la release GitHub `v0.2.0` (workflow release run `51847021297`, 4 archives
++ `release-manifest.json`) et le paquet npm `ro0t-cli@0.2.0` (run
+`51848390709`, provenance SLSA) ; installation réelle vérifiée sous Windows x64
+(`ro0t --version` → `ro0t 0.2.0`).
 
 ### 11.1 Preuves de validation
 
