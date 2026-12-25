@@ -28,24 +28,23 @@ Pop-Location
 ```
 
 Le workflow `.github/workflows/release.yml` démarre uniquement sur un tag de
-version, par exemple `v0.1.6`. Il installe Node.js 24, compile `web/console`
+version, par exemple `v0.2.0`. Il installe Node.js 24, compile `web/console`
 (`npm ci && npm run build`), teste le workspace avec `RO0T_REQUIRE_CONSOLE=1`,
 puis compile et exécute les tests sur les runners natifs Windows x64/ARM64 et
 Linux x64/ARM64 (quatre cibles ; macOS n'est pas distribué). Chaque cible x64
 valide aussi le téléchargement local, l'intégrité, l'extraction et l'exécution
 du binaire via l'installateur npm. Un échec bloque la release et empêche le
 package d'être publié. Les étapes de compilation des assets console sont en
-place dans les workflows et validées par la CI pour les Lots 1 à 7 intégrés à
-`main` (CI verte Ubuntu et Windows le 2026-12-25, run `51843657171`) ; la
-console v1.0 n'est pas encore publiée dans `0.1.6` et `release.yml` n'a pas
-encore été déclenché avec ces lots.
+place dans les workflows et validées par la CI pour les Lots 1 à 7 (CI verte
+Ubuntu et Windows le 2026-12-25, run `51843657171`) ; la console v1.0 est
+publiée dans `0.2.0` (release `v0.2.0`).
 
 Après avoir commité et poussé les changements avec autorisation, créer et
 pousser le tag voulu :
 
 ```sh
-git tag v0.1.6
-git push origin v0.1.6
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 Après réussite des quatre cibles, le workflow crée une **GitHub Release en
@@ -85,7 +84,7 @@ Configuration requise sur npm :
 3. Dans les réglages GitHub, configurer l'environnement `npm-publish` avec les
    approbateurs requis et protéger les tags de release.
 4. Depuis **Actions → Publish npm package → Run workflow**, fournir la version
-   sans `v`, par exemple `0.1.6`.
+   sans `v`, par exemple `0.2.0`.
 
 Un `npm error code E404` / `404 Not Found - PUT https://registry.npmjs.org/ro0t-cli`
 à l'étape `npm publish` signifie que ce trusted publisher est absent ou ne

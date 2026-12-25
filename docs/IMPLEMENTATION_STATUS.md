@@ -1,7 +1,8 @@
 # Suivi de l'implémentation
 
 Dernière mise à jour: 2026-12-25 (Lots 1 à 7 de la console locale — poussés sur
-`main`, validés par la CI Ubuntu et Windows, non publiés dans npm/release).
+`main`, validés par la CI Ubuntu et Windows, publiés dans npm `0.2.0` et la
+release GitHub `v0.2.0`).
 
 Les statuts suivent les critères du projet: `NOT STARTED`, `IN PROGRESS`,
 `PARTIAL`, `IMPLEMENTED`, `TESTED`, `VERIFIED`. `VERIFIED` signifie que les
@@ -12,8 +13,8 @@ une compilation seule ne suffit pas.
 
 Toutes les lignes ci-dessous sont **implémentées et validées localement sous
 Windows ainsi que par la CI GitHub Actions (Ubuntu et Windows)** le 2026-12-25
-(run `51843657171`). Elles ne sont pas publiées dans npm `0.1.6` et ne font
-l'objet d'aucune release. Aucune publication npm ni release n'a été effectuée.
+(run `51843657171`). Elles sont publiées dans npm `0.2.0` et la release GitHub
+`v0.2.0` (voir « Historique de publication npm »).
 
 | Lot | Fonctionnalité | Statut | Emplacement | Preuve / tests | Limites et prochaine étape |
 |---|---|---|---|---|---|
@@ -99,10 +100,8 @@ l'objet d'aucune release. Aucune publication npm ni release n'a été effectuée
   justification, avec environnements de test autorisés dédiés et sans
   revendiquer la parité avant preuves.
 
-Les Lots 1 à 7 (console locale) sont intégrés sur `main` et validés par la CI
-Ubuntu et Windows, mais ne sont publiés ni dans le paquet npm `0.1.6` ni dans
-une release : aucune release ni publication npm supplémentaire n'a été
-effectuée.
+Les Lots 1 à 7 (console locale) sont publiés dans le paquet npm `0.2.0` et la
+release GitHub `v0.2.0`.
 
 ## Historique de publication npm
 

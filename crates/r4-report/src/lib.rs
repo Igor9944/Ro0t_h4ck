@@ -471,7 +471,7 @@ fn render_outcome_xml(outcome: &ScanOutcome, hosts: &[&HostScan]) -> String {
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!-- Ro0t Security Console: documented subset of Nmap-like XML, not full Nmap compatibility -->\n\
-         <nmaprun scanner=\"ro0t\" args=\"{}\" start=\"{}\" startstr=\"{}\" version=\"0.1.6\" xmloutputversion=\"1.05\">\n\
+         <nmaprun scanner=\"ro0t\" args=\"{}\" start=\"{}\" startstr=\"{}\" version=\"0.2.0\" xmloutputversion=\"1.05\">\n\
          <scaninfo type=\"{}\" protocol=\"{}\" numservices=\"{}\"/>\n",
         escape_xml(&format!(
             "ro0t {} {}",

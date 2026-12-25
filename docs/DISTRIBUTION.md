@@ -73,7 +73,7 @@ synchronisée avec `apps/ro0t/Cargo.toml` et `crates/r4-cli/Cargo.toml`.
 | Champ | Valeur / rôle |
 |---|---|
 | `name` | `ro0t-cli` (publié sur npm : https://www.npmjs.com/package/ro0t-cli) |
-| `version` | `0.1.6`, identique aux versions Cargo (dernière version publiée sur npm) |
+| `version` | `0.2.0`, identique aux versions Cargo (dernière version publiée sur npm) |
 | `description` | `Rust-powered network scanner and security auditing CLI.` |
 | `bin.ro0t` | `bin/ro0t.js` |
 | `os` / `cpu` | quatre cibles natives : win32/linux x64/arm64 |
@@ -173,11 +173,11 @@ Le manifeste épinglé a ce schéma :
 ```json
 {
   "schemaVersion": 1,
-  "version": "0.1.6",
+  "version": "0.2.0",
   "assets": [
     {
       "platform": "windows-x64",
-      "file": "ro0t-v0.1.6-windows-x64.tar.gz",
+      "file": "ro0t-v0.2.0-windows-x64.tar.gz",
       "binary": "ro0t.exe",
       "sha256": "<64 caractères hexadécimaux>"
     }
@@ -201,13 +201,12 @@ Le workflow `.github/workflows/release.yml` :
    publiée, les quatre archives, les tests, puis publie avec npm trusted
    publishing/OIDC. Aucun token npm n'est stocké dans le dépôt.
 
-Les étapes `web/console` de `ci.yml` et `release.yml` sont en place pour la
-console embarquée (intégrée à `main`) ; `0.1.6` ne contient pas encore la
-console. Les validations des Lots 1 à 7 (console v1.0) ont été exécutées
-localement et par la CI GitHub Actions (Ubuntu et Windows, run `51843657171`,
-le 2026-12-25 : formatage, Clippy, 130 tests Linux / 131 tests Windows, build
-frontend et archives). `release.yml` n'a pas encore été déclenché pour la
-console.
+Les étapes `web/console` de `ci.yml` et `release.yml` compilent la console
+embarquée, publiée dans `0.2.0` (release `v0.2.0`). Les validations des Lots 1
+à 7 (console v1.0) ont été exécutées localement et par la CI GitHub Actions
+(Ubuntu et Windows, run `51843657171`, le 2026-12-25 : formatage, Clippy,
+130 tests Linux / 131 tests Windows, build frontend et archives) ; le workflow
+`release.yml` est déclenché par le tag `v0.2.0`.
 
 La première publication peut nécessiter une authentification npm manuelle
 protégée par 2FA pour créer le package ; ensuite, le trusted publisher OIDC
@@ -235,7 +234,7 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 ## Tests
 
 ```bash
-# Assets de la console (v1.0, intégrée à main)
+# Assets de la console (v1.0, publiée dans 0.2.0)
 cd web/console && npm ci && npm run build && cd ../..
 RO0T_REQUIRE_CONSOLE=1 cargo build -p ro0t_cli
 
@@ -327,7 +326,7 @@ npm update -g ro0t-cli # met aussi à jour le paquet npm (lanceur + scripts)
   refusées. Les commandes non implémentées conservent leurs messages explicites.
 - La console locale (v1.0) est servie uniquement sur `127.0.0.1`, avec un
   jeton de session par lancement et des assets embarqués dans le binaire ; le
-  paquet npm publié `0.1.6` ne la contient pas encore.
+  paquet npm publié `0.2.0` la contient.
 - La vérification repose sur le manifeste embarqué dans le paquet npm et sur
   les releases GitHub. Un utilisateur qui modifie le manifeste ou le paquet
   sort du modèle d'intégrité fourni ; npm et GitHub restent la source de

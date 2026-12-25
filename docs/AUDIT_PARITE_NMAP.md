@@ -75,7 +75,7 @@ La navigation actuelle comporte 13 entrées ; elle ne couvre pas encore les 14 m
 
 ### 2.3 Distribution et plateformes
 
-- Version publiée : `0.1.6` (npm + release GitHub). La console Phase 1 est sur `main` mais **n'est pas dans `0.1.6`**.
+- Version publiée : `0.2.0` (npm + release GitHub), incluant la console (Lots 1 à 7).
 - Cibles distribuées : Windows x64/arm64 et Linux x64/arm64. macOS n'est pas distribué mais les chemins source (`cfg(target_os = "macos")`) existent et doivent être conservés.
 - `.github/workflows/ci.yml` construit le frontend et lance la qualité Rust ; `release.yml` et `publish-npm.yml` sont inchangés par cet audit.
 

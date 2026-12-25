@@ -1,6 +1,6 @@
 {
   "name": "ro0t-cli",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "description": "Rust-powered network scanner and security auditing CLI.",
   "license": "MIT",
   "repository": {

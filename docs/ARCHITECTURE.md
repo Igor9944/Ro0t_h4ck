@@ -1,6 +1,6 @@
 # Architecture
 
-Ro0t_CLI est un workspace Cargo (édition 2024, resolver 3) qui sépare l'application, les contrats métier, le moteur réseau, le stockage, la console locale, le client IA et la distribution. Ce document décrit l'architecture **actuelle** du dépôt : version `0.1.6` publiée, plus la **Ro0t Security Console v1.0** (Lots 1 à 7) intégrée à la branche `main` (pas encore publiée dans `0.1.6`). Les capacités non implémentées (SYN/paquets bruts, évasion, capture, CVE, découverte active illimitée, parité Nmap complète, tray natif Linux/macOS) ne sont pas présentées comme existantes.
+Ro0t_CLI est un workspace Cargo (édition 2024, resolver 3) qui sépare l'application, les contrats métier, le moteur réseau, le stockage, la console locale, le client IA et la distribution. Ce document décrit l'architecture **actuelle** du dépôt : version `0.2.0` publiée, incluant la **Ro0t Security Console v1.0** (Lots 1 à 7). Les capacités non implémentées (SYN/paquets bruts, évasion, capture, CVE, découverte active illimitée, parité Nmap complète, tray natif Linux/macOS) ne sont pas présentées comme existantes.
 
 ## Vue d'ensemble
 

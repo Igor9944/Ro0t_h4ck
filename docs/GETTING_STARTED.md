@@ -1,6 +1,6 @@
 # Démarrage rapide
 
-Ce document permet de prendre en main Ro0t_CLI `0.1.6` en quelques minutes. Le guide complet (toutes les commandes, options, sorties, erreurs, TUI, IA, configuration) est dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md).
+Ce document permet de prendre en main Ro0t_CLI `0.2.0` en quelques minutes. Le guide complet (toutes les commandes, options, sorties, erreurs, TUI, IA, configuration) est dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md).
 
 ## Prérequis
 
@@ -43,7 +43,7 @@ $env:RO0T_REQUIRE_CONSOLE = "1"
 cargo build --release -p ro0t_cli --bin ro0t
 ```
 
-Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`. La variable `RO0T_REQUIRE_CONSOLE=1` fait échouer la compilation si `web/console/dist` est absent ; sans elle, un HTML de repli est embarqué (la console locale affiche alors « interface non compilée »). Le paquet npm publié `0.1.6` ne contient pas encore la console v1.0 (Lots 1 à 7), intégrée à la branche `main` mais pas encore publiée.
+Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`. La variable `RO0T_REQUIRE_CONSOLE=1` fait échouer la compilation si `web/console/dist` est absent ; sans elle, un HTML de repli est embarqué (la console locale affiche alors « interface non compilée »). Le paquet npm publié `0.2.0` contient la console v1.0 (Lots 1 à 7), validée par la CI Ubuntu et Windows.
 
 ## Diagnostic et interfaces locales
 

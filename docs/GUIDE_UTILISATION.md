@@ -1,6 +1,6 @@
 # Guide d'utilisation Ro0t_CLI
 
-Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_CLI (`0.1.6` publié), en décrivant le comportement réel des commandes : options, valeurs par défaut, sorties, erreurs, persistance et limites. La **Ro0t Security Console v1.0** (Lots 1 à 7), intégrée à la branche `main` mais pas encore publiée dans `0.1.6`, est décrite aux sections 6.9 à 6.11 et 11.
+Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_CLI (`0.2.0` publié), en décrivant le comportement réel des commandes : options, valeurs par défaut, sorties, erreurs, persistance et limites. La **Ro0t Security Console v1.0** (Lots 1 à 7), incluse dans `0.2.0`, est décrite aux sections 6.9 à 6.11 et 11.
 
 - Pour une vue d'ensemble et l'architecture : [README.md](../README.md)
 - Pour la référence compacte des options : [CLI_REFERENCE.md](CLI_REFERENCE.md)
@@ -40,7 +40,7 @@ Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_
 
 ## 1. Avant de commencer : périmètre et principes
 
-Ro0t_CLI est un scanner réseau Rust destiné à l'**auto-évaluation de la machine locale**. Dans la version `0.1.6` :
+Ro0t_CLI est un scanner réseau Rust destiné à l'**auto-évaluation de la machine locale**. Dans la version `0.2.0` :
 
 - les sondes actives (TCP, UDP, bannières, vérification d'hôte, heuristiques) sont **limitées à loopback** : `127.0.0.0/8` et `::1` ;
 - une cible doit être une **adresse IP littérale** (`127.0.0.1`, `127.0.0.2`, `::1`...). Les noms DNS et les CIDR ne sont pas acceptés pour un scan actif ;
@@ -157,7 +157,7 @@ ro0t doctor
 ro0t discover
 ```
 
-- `ro0t --version` affiche `ro0t 0.1.6` (ou la version installée).
+- `ro0t --version` affiche `ro0t 0.2.0` (ou la version installée).
 - `ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides) et renvoie le code `0`. Les couleurs ANSI ne sont émises que dans un terminal interactif ; `NO_COLOR` ou une sortie redirigée donnent la version texte brut.
 - `ro0t doctor` vérifie plateforme, moteurs, stockage, configuration et IA.
 - `ro0t discover` liste les interfaces sans aucune sonde.

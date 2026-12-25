@@ -38,7 +38,7 @@ Le moteur TCP est utilisé par :
 
 ## UDP loopback
 
-UDP **est implémenté** dans la version `0.1.6`, uniquement pour loopback :
+UDP **est implémenté** dans la version `0.2.0`, uniquement pour loopback :
 
 ```powershell
 ro0t scan --target 127.0.0.1 --kind udp --ports "53,123" --yes

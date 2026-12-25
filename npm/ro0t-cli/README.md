@@ -6,9 +6,9 @@ ne remplace aucune commande existante.
 
 ## État
 
-Le package est publié sur npm (`ro0t-cli`, version `0.1.6`, dist-tag `latest`)
+Le package est publié sur npm (`ro0t-cli`, version `0.2.0`, dist-tag `latest`)
 via `.github/workflows/publish-npm.yml` (trusted publishing OIDC) à partir de
-la release GitHub `v0.1.6`. Le manifeste `release-manifest.json` est injecté
+la release GitHub `v0.2.0`. Le manifeste `release-manifest.json` est injecté
 par ce workflow juste avant `npm publish` ; sans manifeste, l'installation
 refuse de télécharger un binaire non vérifié (c'est le cas de la version
 `0.1.3`, à ne pas utiliser).
@@ -58,8 +58,8 @@ interactif (`tui`), les scans loopback (`ports`, `udp`, `services`, `os`,
 `vulnerabilities`, `complete`, `hosts`, `assess`) et l'aide IA (`ai`) sont
 disponibles.
 
-La **Ro0t Security Console v1.0** (Lots 1 à 7) est intégrée à la branche `main`
-du dépôt (pas encore publiée dans `0.1.6`) : `ro0t dashboard` démarre un service
+La **Ro0t Security Console v1.0** (Lots 1 à 7) est publiée dans `0.2.0` :
+`ro0t dashboard` démarre un service
 détaché et sert une interface locale embarquée sur `127.0.0.1` uniquement
 (14 modules : découverte réseau, scanners, hôtes, services, scripts NSE,
 constructeur de scans, Ro0t AI Hub, historique/comparaison, rapports 7 formats,

@@ -109,9 +109,8 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   Windows le 2026-12-25 (run `51843657171`) — Node.js 24, `npm ci` et
   `npm run build` dans `web/console`, `RO0T_REQUIRE_CONSOLE=1`, formatage,
   Clippy, `cargo check`, `cargo test --workspace` (**130 tests Linux / 131
-  tests Windows**), tests npm et archives de distribution. `release.yml` n'a
-  pas encore été déclenché pour la console et aucune release ni publication npm
-  n'a été faite pour la console v1.0.
+  tests Windows**), tests npm et archives de distribution. La console v1.0 est
+  publiée dans `0.2.0` via la release `v0.2.0` et le paquet npm `0.2.0`.
 
 ## Limites des autres plateformes
 

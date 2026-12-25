@@ -6,8 +6,8 @@ Le moteur est un exécutable Rust. npm ne fait que distribuer ce binaire : il
 n'y a pas de réimplémentation Node.js, pas de Rust/Cargo ni de Docker à
 installer pour l'utilisateur.
 
-> **État actuel : le package `ro0t-cli` est publié sur npm (version `0.1.6`,
-> dist-tag `latest`) et la release GitHub `v0.1.6` contient les quatre archives
+> **État actuel : le package `ro0t-cli` est publié sur npm (version `0.2.0`,
+> dist-tag `latest`) et la release GitHub `v0.2.0` contient les quatre archives
 > et le manifeste.** Les commandes ci-dessous fonctionnent telles quelles. La
 > version `0.1.3`, publiée sans manifeste de release, ne peut pas installer de
 > binaire : utilisez `0.1.6` ou plus récent.
@@ -148,7 +148,7 @@ Aucun binaire macOS n'est publié.
 ## Vérification après installation
 
 ```powershell
-ro0t --version     # affiche : ro0t 0.1.6
+ro0t --version     # affiche : ro0t 0.2.0
 ro0t --help        # Usage: ro0t <COMMAND>
 ro0t doctor        # capacités réellement implémentées/limites
 ro0t discover      # interfaces locales, sans sonde LAN
@@ -241,10 +241,10 @@ RO0T_TEST_PLATFORM=linux RO0T_TEST_ARCH=x64 \
   npm test --prefix npm/ro0t-cli
 ```
 
-Pour compiler la console locale embarquée (v1.0, intégrée à `main`), Node.js 24 et npm sont requis pour l'étape `web/console` ;
+Pour compiler la console locale embarquée (v1.0, publiée dans `0.2.0`), Node.js 24 et npm sont requis pour l'étape `web/console` ;
 `RO0T_REQUIRE_CONSOLE=1` fait échouer le build si `web/console/dist` est absent
 (sinon un HTML de repli « interface non compilée » est embarqué). Le paquet npm
-publié `0.1.6` ne contient pas encore la console v1.0.
+publié `0.2.0` contient la console v1.0.
 
 Sous Windows, utilisez `target\release\ro0t.exe`, `RO0T_TEST_PLATFORM=win32`
 et `RO0T_TEST_ARCH=x64`. Le test d'intégration est ignoré automatiquement
