@@ -46,6 +46,8 @@ jobs:
     name: Quality (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      RO0T_REQUIRE_CONSOLE: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +71,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      - name: Build embedded console assets
+        working-directory: web/console
+        run: |
+          npm ci
+          npm run build
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -141,7 +149,20 @@ jobs:
         if: runner.os == 'Linux' && matrix.target == 'aarch64-unknown-linux-gnu'
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build embedded console assets
+        working-directory: web/console
+        run: |
+          npm ci
+          npm run build
+
       - name: Build release binary
+        env:
+          RO0T_REQUIRE_CONSOLE: "1"
         run: cargo build --release -p ro0t_cli --bin ro0t --target ${{ matrix.target }}
 
       - name: Extract release version

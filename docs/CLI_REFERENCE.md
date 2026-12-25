@@ -2,10 +2,10 @@
 
 Cette référence décrit la syntaxe, les options, les valeurs par défaut et les limites des commandes réellement disponibles dans Ro0t_CLI `0.1.6`. Pour les explications pas à pas, les sorties et les erreurs : [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md). Pour la vue d'ensemble : [README.md](../README.md).
 
-- `ro0t` sans sous-commande affiche l'aide et renvoie le code `0`.
+- `ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides) et renvoie le code `0` ; couleurs ANSI uniquement dans un terminal interactif (`NO_COLOR` et sorties redirigées = texte brut).
 - `ro0t --help` / `-h` : aide générale ; `ro0t <commande> --help` : aide de la commande.
 - `ro0t --version` / `-V` : version (`ro0t 0.1.6`).
-- Sous-commandes : `doctor`, `discover`, `scan`, `analyze`, `assess`, `history`, `results`, `reports`, `config`, `ai`, `settings`, `tui`, `update`, `help`.
+- Sous-commandes : `doctor`, `discover`, `scan`, `analyze`, `assess`, `history`, `results`, `reports`, `config`, `ai`, `settings`, `tui`, `dashboard`, `stop`, `update`, `help`.
 
 ## Aperçu des commandes
 
@@ -33,6 +33,8 @@ Cette référence décrit la syntaxe, les options, les valeurs par défaut et le
 | `ro0t settings` | Affiche la configuration et l'état de la clé IA (masquée) | Non | Non |
 | `ro0t ai --action status\|config\|explain\|briefing` | IA optionnelle NVIDIA | Non | Oui pour les appels réseau / `--yes` |
 | `ro0t tui` | Menu interactif en terminal | Selon action | Selon action |
+| `ro0t dashboard [--port 3000] [--no-open]` | Console locale Ro0t Security Console sur `127.0.0.1` (au premier plan) | Scans et tâches via SQLite | Jeton de confirmation en deux temps dans l'interface |
+| `ro0t stop [--force]` | Arrête proprement la console locale | Non (état des tâches) | `--force` requis si des tâches sont actives |
 | `ro0t update` | Vérification informative de la version npm (curl) | Non | Non |
 
 Sur Windows PowerShell, mettez les listes de ports entre guillemets : `--ports "22,80,443"`.
@@ -192,6 +194,53 @@ Aucune option ; exige un terminal interactif (`l'interface TUI nécessite un ter
 
 Un choix invalide affiche `Choix invalide. Entrez un nombre entre 0 et 10.`.
 
+## `ro0t dashboard`
+
+```text
+ro0t dashboard [--port <PORT>] [--no-open]
+```
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--port <PORT>` | `3000` | Port d'écoute sur `127.0.0.1` ; `0` = port éphémère ; si le port est occupé, essaie les ports suivants jusqu'à `port + 10` |
+| `--no-open` | non | N'ouvre pas le navigateur |
+
+Ouvre la **Ro0t Security Console** (interface React/TypeScript embarquée dans le binaire) servie uniquement sur `127.0.0.1`. La commande reste au premier plan jusqu'à l'arrêt. Au démarrage :
+
+- si une console Ro0t est déjà active (fichier d'exécution valide et serveur joignable) : erreur `une console Ro0t est déjà en cours d'exécution sur 127.0.0.1:<port>; utilisez \`ro0t stop\` ou l'interface existante` (une seule instance à la fois) ;
+- un fichier d'exécution périmé est remplacé ;
+- un jeton de session de 64 caractères hexadécimaux est généré pour ce lancement et placé dans l'URL `http://127.0.0.1:<port>/#ro0t_token=<jeton>` (fragment jamais envoyé au serveur) ;
+- le fichier d'exécution `console-runtime.json` est écrit à côté de la base (`0600` sous Unix) avec `instance_id`, `pid`, `port`, `token`, `started_at_unix_ms`, `version` ;
+- la sortie affiche `URL`, éventuellement `Note : port <demandé> occupé, bascule sur <port>`, `Écoute`, `Base`, `Config`, `Runtime`, `Arrêt`, `Sécurité`, puis `Console prête. Laissez ce terminal ouvert.` ;
+- le navigateur est ouvert sauf avec `--no-open`.
+
+Arrêt : bouton « Quitter Ro0t » dans l'interface, `ro0t stop`, ou Ctrl+C dans le terminal. Ctrl+C affiche `Arrêt de la console demandé...`, annule et attend les tâches (grâce 10 s), puis `Console arrêtée proprement.`. Un arrêt sans `force` est refusé tant que des tâches sont actives. Le fichier d'exécution est supprimé à l'arrêt propre.
+
+API locale : `GET /api/v1/health` est public (condensé minimal) ; toutes les autres routes exigent `X-Ro0t-Token` et valident `Host`/`Origin`. La console ne stocke ni ne demande aucune clé IA en Phase 1. Détails complets : [CONSOLE.md](CONSOLE.md).
+
+Erreurs possibles : `une console Ro0t est déjà en cours d'exécution...`, `impossible d'écouter sur 127.0.0.1:<port>: ...`, `aucun port disponible sur 127.0.0.1 à partir de <port>: ...`.
+
+## `ro0t stop`
+
+```text
+ro0t stop [--force]
+```
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--force` | non | Annule les tâches actives avant d'arrêter la console |
+
+Lit le fichier d'exécution (`console-runtime.json`, surcharge `RO0T_CONSOLE_RUNTIME_PATH`), vérifie que l'instance enregistrée répond toujours (`/api/v1/health` + `instance_id`), puis envoie `POST /api/v1/system/shutdown` avec le jeton de session.
+
+Messages :
+
+- succès : `Console Ro0t arrêtée (port <port>).` et, si des tâches ont été annulées, `<n> tâche(s) active(s) interrompue(s).` ;
+- tâches actives sans `--force` : `<n> tâche(s) active(s) sur la console locale (port <port>); utilisez \`ro0t stop --force\` pour les interrompre` ;
+- aucune console : `Aucune console Ro0t à arrêter: aucune console locale en cours d'exécution` ou `Aucune console Ro0t à arrêter: aucune console active sur le port <port>` (fichier périmé nettoyé) ;
+- jeton refusé : `jeton d'instance refusé par la console locale`.
+
+L'arrêt attend jusqu'à 8 secondes la disparition effective du serveur, puis supprime le fichier d'exécution.
+
 ## `ro0t update`
 
 Aucune option. Exécute `curl` (timeout 10 s) sur `https://registry.npmjs.org/ro0t-cli/latest` (URL fixe). Informatif uniquement : n'installe rien, ne modifie rien. Messages : `ro0t <version> est à jour.`, version locale plus récente, ou version npm disponible avec `npm update -g ro0t-cli` et mention de l'auto-update. Nécessite `curl` (`la vérification nécessite curl, introuvable dans PATH`). L'auto-update du lanceur npm n'utilise pas `curl`.
@@ -205,6 +254,7 @@ Aucune option. Exécute `curl` (timeout 10 s) sur `https://registry.npmjs.org/ro
 - Concurrence : `1` à `64`.
 - `--yes` contourne uniquement la question interactive ; il ne contourne jamais les contrôles de portée ou de bornes.
 - Découverte active LAN, multi-hôtes, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de paquets, base CVE, traceroute et exploitation : non implémentés.
+- Console locale (`dashboard`) : écoute `127.0.0.1` uniquement, jeton de session par lancement, 2 tâches de scan simultanées maximum, seule la tâche `tcp_scan` existe en Phase 1 ; les modules Phase 2/3 de l'interface sont des pages de présentation.
 - macOS non distribué.
 
 ## Variables d'environnement
@@ -213,6 +263,7 @@ Aucune option. Exécute `curl` (timeout 10 s) sur `https://registry.npmjs.org/ro
 |---|---|
 | `RO0T_CLI_CONFIG_PATH` | Chemin explicite de `config.toml` (CLI et lanceur npm) |
 | `RO0T_CLI_DB_PATH` | Chemin explicite de la base SQLite |
+| `RO0T_CONSOLE_RUNTIME_PATH` | Chemin explicite du fichier d'exécution `console-runtime.json` (défaut : répertoire de la base) |
 | `NVIDIA_API_KEY` | Clé API pour `ai` (jamais persistée) |
 | `RO0T_NO_AUTO_UPDATE` | Désactive l'auto-update du lanceur npm (valeur autre que vide/`0`/`false`/`no`/`off`/`non`) |
 | `RO0T_DEBUG_UPDATE` | Active les journaux de diagnostic d'auto-update |
@@ -224,4 +275,4 @@ Aucune option. Exécute `curl` (timeout 10 s) sur `https://registry.npmjs.org/ro
 
 ## Fichiers par défaut
 
-`config.toml` et `roothacker.db` sont stockés dans le répertoire de données utilisateur (`Ro0t_CLI`) : Windows `%LOCALAPPDATA%` (repli `%APPDATA%`), Linux `$XDG_DATA_HOME` absolu ou `~/.local/share`, macOS build local `~/Library/Application Support`, repli répertoire courant.
+`config.toml` et `roothacker.db` sont stockés dans le répertoire de données utilisateur (`Ro0t_CLI`) : Windows `%LOCALAPPDATA%` (repli `%APPDATA%`), Linux `$XDG_DATA_HOME` absolu ou `~/.local/share`, macOS build local `~/Library/Application Support`, repli répertoire courant. Lorsque la console locale tourne, elle ajoute `console-runtime.json` dans le répertoire de la base (surcharge `RO0T_CONSOLE_RUNTIME_PATH`) et fait passer le schéma SQLite en version 2 (`console_jobs`, `console_preferences`).

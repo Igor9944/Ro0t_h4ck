@@ -12,6 +12,12 @@ La CI refuse un tag qui ne correspond pas à ces trois versions. Vérifier
 localement avant de créer le tag :
 
 ```powershell
+Push-Location web/console
+npm ci
+npm run build
+Pop-Location
+$env:RO0T_REQUIRE_CONSOLE = "1"
+cargo build -p ro0t_cli
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -22,12 +28,15 @@ Pop-Location
 ```
 
 Le workflow `.github/workflows/release.yml` démarre uniquement sur un tag de
-version, par exemple `v0.1.6`. Il teste le workspace, puis compile et exécute
-les tests sur les runners natifs Windows x64/ARM64 et Linux x64/ARM64 (quatre
-cibles ; macOS n'est pas distribué). Chaque cible x64 valide aussi le
-téléchargement local, l'intégrité, l'extraction et l'exécution du binaire via
-l'installateur npm. Un échec bloque la release et empêche le package d'être
-publié.
+version, par exemple `v0.1.6`. Il installe Node.js 24, compile `web/console`
+(`npm ci && npm run build`), teste le workspace avec `RO0T_REQUIRE_CONSOLE=1`,
+puis compile et exécute les tests sur les runners natifs Windows x64/ARM64 et
+Linux x64/ARM64 (quatre cibles ; macOS n'est pas distribué). Chaque cible x64
+valide aussi le téléchargement local, l'intégrité, l'extraction et l'exécution
+du binaire via l'installateur npm. Un échec bloque la release et empêche le
+package d'être publié. Les étapes de compilation des assets console sont en
+place dans les workflows (Phase 1 intégrée à `main`, pas encore publiée dans
+`0.1.6`).
 
 Après avoir commité et poussé les changements avec autorisation, créer et
 pousser le tag voulu :

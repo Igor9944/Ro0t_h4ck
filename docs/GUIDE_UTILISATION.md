@@ -1,9 +1,10 @@
 # Guide d'utilisation Ro0t_CLI
 
-Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_CLI (`0.1.6`), en décrivant le comportement réel des commandes : options, valeurs par défaut, sorties, erreurs, persistance et limites.
+Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_CLI (`0.1.6`), en décrivant le comportement réel des commandes : options, valeurs par défaut, sorties, erreurs, persistance et limites. La **Ro0t Security Console (Phase 1)**, intégrée à la branche `main` mais pas encore publiée dans `0.1.6`, est décrite aux sections 6.9, 6.10 et 11.
 
 - Pour une vue d'ensemble et l'architecture : [README.md](../README.md)
 - Pour la référence compacte des options : [CLI_REFERENCE.md](CLI_REFERENCE.md)
+- Pour la console locale : [CONSOLE.md](CONSOLE.md)
 - Pour l'installation et la distribution : [INSTALLATION.md](INSTALLATION.md), [DISTRIBUTION.md](DISTRIBUTION.md)
 - Pour le modèle de sécurité : [SECURITY_MODEL.md](SECURITY_MODEL.md)
 
@@ -25,12 +26,15 @@ Ce guide explique **en détail** comment installer, configurer et utiliser Ro0t_
    - [6.6 `reports`](#66-ro0t-reports)
    - [6.7 `config` et `settings`](#67-ro0t-config-et-ro0t-settings)
    - [6.8 `ai`](#68-ro0t-ai)
-   - [6.9 `tui`](#69-ro0t-tui)
-   - [6.10 `update`](#610-ro0t-update)
+   - [6.9 `dashboard`](#69-ro0t-dashboard)
+   - [6.10 `stop`](#610-ro0t-stop)
+   - [6.11 `tui`](#611-ro0t-tui)
+   - [6.12 `update`](#612-ro0t-update)
 7. [Parcours guidés complets](#7-parcours-guidés-complets)
 8. [Fichiers, configuration et variables d'environnement](#8-fichiers-configuration-et-variables-denvironnement)
 9. [Dépannage détaillé](#9-dépannage-détaillé)
 10. [Limites et bonnes pratiques](#10-limites-et-bonnes-pratiques)
+11. [Ro0t Security Console (Phase 1)](#11-ro0t-security-console-phase-1)
 
 ---
 
@@ -154,7 +158,7 @@ ro0t discover
 ```
 
 - `ro0t --version` affiche `ro0t 0.1.6` (ou la version installée).
-- `ro0t` sans sous-commande affiche l'aide générale et renvoie le code `0`.
+- `ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides) et renvoie le code `0`. Les couleurs ANSI ne sont émises que dans un terminal interactif ; `NO_COLOR` ou une sortie redirigée donnent la version texte brut.
 - `ro0t doctor` vérifie plateforme, moteurs, stockage, configuration et IA.
 - `ro0t discover` liste les interfaces sans aucune sonde.
 
@@ -984,7 +988,42 @@ ro0t ai --action briefing --target 11111111-1111-1111-1111-111111111111 --yes
 
 Sans clé API, le client et les erreurs de validation sont testés, mais l'appel HTTP réel vers NVIDIA n'a pas été vérifié dans ce dépôt.
 
-### 6.9 `ro0t tui`
+### 6.9 `ro0t dashboard`
+
+**Syntaxe :** `ro0t dashboard [--port <PORT>] [--no-open]`
+
+Lance la console locale **Ro0t Security Console (Phase 1)** au premier plan.
+
+| Option | Défaut | Rôle |
+|---|---|---|
+| `--port <PORT>` | `3000` | Port d'écoute sur `127.0.0.1` ; `0` = port éphémère ; si occupé, essaie les ports suivants (jusqu'à +10) |
+| `--no-open` | non | N'ouvre pas le navigateur |
+
+Comportement au démarrage :
+
+1. refuse de démarrer si une console Ro0t est déjà active (`une console Ro0t est déjà en cours d'exécution sur 127.0.0.1:<port>; utilisez \`ro0t stop\` ou l'interface existante`) ;
+2. remplace un fichier d'exécution périmé ;
+3. génère un jeton de session (64 caractères hexadécimaux) par lancement ;
+4. écrit `console-runtime.json` à côté de la base (`0600` sous Unix) ;
+5. écoute sur `127.0.0.1:<port>` et affiche `URL`, éventuellement `Note : port <demandé> occupé, bascule sur <port>`, `Écoute`, `Base`, `Config`, `Runtime`, `Arrêt`, `Sécurité`, puis `Console prête. Laissez ce terminal ouvert.` ;
+6. ouvre le navigateur sur `http://127.0.0.1:<port>/#ro0t_token=<jeton>` (sauf `--no-open`).
+
+La commande reste au premier plan. Arrêt : bouton « Quitter Ro0t », `ro0t stop`, ou Ctrl+C (`Arrêt de la console demandé...`, puis `Console arrêtée proprement.`). Les cibles et sondes restent limitées au loopback ; aucune clé IA n'est utilisée en Phase 1. Erreurs : console déjà active, `impossible d'écouter sur 127.0.0.1:<port>: ...`, `aucun port disponible sur 127.0.0.1 à partir de <port>: ...`. Détails : [CONSOLE.md](CONSOLE.md).
+
+### 6.10 `ro0t stop`
+
+**Syntaxe :** `ro0t stop [--force]`
+
+Arrête proprement la console locale en cours d'exécution :
+
+1. lit `console-runtime.json` (ou le chemin `RO0T_CONSOLE_RUNTIME_PATH`) ;
+2. vérifie que l'instance répond toujours (`GET /api/v1/health` + `instance_id`) ;
+3. envoie `POST /api/v1/system/shutdown` avec le jeton de session ;
+4. attend jusqu'à 8 secondes la disparition effective du serveur, puis supprime le fichier d'exécution.
+
+Sans `--force`, l'arrêt est refusé si des tâches sont actives : `<n> tâche(s) active(s) sur la console locale (port <port>); utilisez \`ro0t stop --force\` pour les interrompre`. Avec `--force`, les tâches actives sont annulées puis la console s'arrête (`Console Ro0t arrêtée (port <port>).` et `<n> tâche(s) active(s) interrompue(s).`). Sans console active : `Aucune console Ro0t à arrêter: aucune console locale en cours d'exécution` ou `Aucune console Ro0t à arrêter: aucune console active sur le port <port>`. Jeton refusé : `jeton d'instance refusé par la console locale`.
+
+### 6.11 `ro0t tui`
 
 **Syntaxe :** `ro0t tui` (aucune option)
 
@@ -1035,9 +1074,9 @@ Saisies et comportement :
 
 Un choix invalide affiche `Choix invalide. Entrez un nombre entre 0 et 10.`. Une erreur dans une action affiche `Erreur : <message>` puis réaffiche le menu (la session n'est pas quittée). Une ligne vide est affichée après chaque action.
 
-La TUI ne couvre pas `discover --kind hosts/udp`, `scan --kind services/os/vulnerabilities/complete/hosts`, `history --compare`, `ai briefing/explain` ni `ro0t update` : utilisez la CLI pour ces commandes. La TUI exige un terminal interactif ; elle n'est pas scriptable.
+La TUI ne couvre pas `discover --kind hosts/udp`, `scan --kind services/os/vulnerabilities/complete/hosts`, `history --compare`, `ai briefing/explain`, `ro0t update`, `ro0t dashboard` ni `ro0t stop` : utilisez la CLI pour ces commandes. La TUI exige un terminal interactif ; elle n'est pas scriptable.
 
-### 6.10 `ro0t update`
+### 6.12 `ro0t update`
 
 **Syntaxe :** `ro0t update` (aucune option)
 
@@ -1186,7 +1225,9 @@ Utilisez `[2]` pour un scan TCP (persisté), `[5]` pour l'historique, `[6]` et `
 
 - `RO0T_CLI_CONFIG_PATH` remplace le chemin du fichier de configuration (lu par la CLI Rust et par le lanceur npm pour `auto_update`).
 - `RO0T_CLI_DB_PATH` remplace le chemin de la base SQLite.
+- `RO0T_CONSOLE_RUNTIME_PATH` remplace le chemin de `console-runtime.json` (fichier d'exécution de la console locale, créé à côté de la base par défaut).
 - Si `config.toml` est absent, les valeurs par défaut s'appliquent ; le fichier est créé lors du premier `config --key ... --value ...`.
+- Lorsque la console locale tourne, SQLite passe en schéma v2 (`console_jobs`, `console_preferences`) ; la CLI et la console partagent la même base et les mêmes scans.
 
 ### 8.2 Format `config.toml`
 
@@ -1231,6 +1272,7 @@ Second exemple de valeurs : `[ai] enabled = true`, `endpoint = "http://localhost
 |---|---|---|
 | `RO0T_CLI_CONFIG_PATH` | CLI + lanceur npm | Chemin explicite de `config.toml` |
 | `RO0T_CLI_DB_PATH` | CLI | Chemin explicite de la base SQLite |
+| `RO0T_CONSOLE_RUNTIME_PATH` | CLI (`dashboard`/`stop`) | Chemin explicite du fichier d'exécution `console-runtime.json` |
 | `NVIDIA_API_KEY` | CLI (`ai`) | Clé API transmise à `curl` via stdin ; jamais persistée ni affichée en clair |
 | `RO0T_NO_AUTO_UPDATE` | lanceur npm | Désactive l'auto-update si valeur ≠ vide/`0`/`false`/`no`/`off`/`non` |
 | `RO0T_DEBUG_UPDATE` | lanceur npm | Journalise les échecs de vérification d'auto-update (même logique booléenne) |
@@ -1301,6 +1343,16 @@ Pour la mise à jour automatique, les détails d'intégrité et les messages son
 | `adresse IP invalide` dans la TUI | Cible saisie non IP | Saisir `127.0.0.1` ou `::1` |
 | `format invalide : ...` dans la TUI | Format hors `text`/`txt`/`json`/`html` | Choisir un format listé |
 | Ports `TimedOut` en nombre | Délai trop court ou service silencieux | Augmenter `--timeout-ms` (max 30000) ; vérifier qu'un service écoute |
+| `une console Ro0t est déjà en cours d'exécution sur 127.0.0.1:<port>` | Une seule instance console à la fois | Utiliser l'interface existante ou `ro0t stop` avant de relancer `ro0t dashboard` |
+| `Aucune console Ro0t à arrêter: ...` | Aucune console active ou fichier d'exécution périmé | Vérifier que `ro0t dashboard` tourne et le chemin `RO0T_CONSOLE_RUNTIME_PATH` |
+| `ro0t stop` : `<n> tâche(s) active(s) ...` | Tâches actives sans `--force` | Annuler les tâches dans l'interface ou relancer avec `ro0t stop --force` |
+| `impossible d'écouter sur 127.0.0.1:<port>` / `aucun port disponible...` | Port occupé et aucun port libre dans la plage +10 | Libérer un port ou préciser `--port` |
+| Console affiche « interface non compilée » | Binaire compilé sans `web/console/dist` | `cd web/console && npm ci && npm run build` puis recompiler avec `RO0T_REQUIRE_CONSOLE=1` |
+| API locale : `401` / `jeton de session manquant ou invalide` | Jeton absent, expiré (nouvelle instance) ou mauvais en-tête | Utiliser `X-Ro0t-Token` avec le jeton de l'URL `#ro0t_token=...` de l'instance courante |
+| API locale : `403 invalid_host` / `invalid_origin` | Requête avec un `Host`/`Origin` non loopback | Appeler via `http://127.0.0.1:<port>` ou `http://localhost:<port>` |
+| Console : `422 target_not_allowed` / `400 invalid_target` | Cible hors loopback ou adresse invalide | Utiliser `127.0.0.1`, un autre `127.x`, `::1` ou `localhost` |
+| Console : `409 confirmation_expired` / `confirmation_invalid` | Plan expiré (10 min) ou déjà consommé | Relancer l'analyse pour obtenir un nouveau plan |
+| Console : `409 active_jobs` à l'arrêt | Tâches actives | Annuler les tâches, ou « Interrompre et quitter » / `ro0t stop --force` |
 
 ---
 
@@ -1319,7 +1371,8 @@ Pour la mise à jour automatique, les détails d'intégrité et les messages son
 - **TUI** : menu ligne par ligne (pas de plein écran), sous-ensemble des commandes, terminal interactif obligatoire.
 - **IA** : optionnelle, nécessite `curl`, la clé dans l'environnement, `ai_enabled=true` et une confirmation explicite ; l'appel HTTP réel n'a pas été testé sans clé dans ce dépôt.
 - **Distribution** : Windows/Linux x64 et arm64 ; macOS non distribué ; ARM64 compilé/empaqueté mais non testé sur ces architectures.
-- **SQLite** : pas de commande de sauvegarde, restauration ou purge ; vous pouvez copier/supprimer manuellement le fichier `roothacker.db` (hors processus en cours). Une annulation de scan conserve les observations partielles.
+- **SQLite** : pas de commande de sauvegarde, restauration ou purge ; vous pouvez copier/supprimer manuellement le fichier `roothacker.db` (hors processus en cours). Une annulation de scan conserve les observations partielles. En schéma v2, les tâches et préférences de la console sont conservées sans purge automatique.
+- **Console locale (Phase 1)** : écoute `127.0.0.1` uniquement, jeton par lancement, 2 tâches actives maximum, seule la tâche `tcp_scan` existe ; pas de fournisseur IA ni de clé API dans la console ; les modules Découverte réseau, Scanner réseau, Explorateur de services, Explorateur d'hôtes (Phase 2) et Assistant IA / Fournisseurs IA (Phase 3) sont des pages de présentation ; HTTP en IPv4 loopback uniquement (même si un scan peut cibler `::1`).
 
 ### 10.2 Bonnes pratiques
 
@@ -1332,7 +1385,47 @@ Pour la mise à jour automatique, les détails d'intégrité et les messages son
 7. **Vérifier les sorties avant de conclure** : la détection de services est heuristique et les constats défensifs ne sont pas des vulnérabilités confirmées.
 8. **Mettre à jour avec `npm update -g ro0t-cli`** périodiquement si vous voulez aussi les nouveautés du lanceur/scripts ; l'auto-update ne remplace que le binaire.
 9. **Pour rapporter un problème** : noter la version (`ro0t --version`), l'OS, la commande exacte, le message d'erreur et éventuellement `RO0T_DEBUG_UPDATE=1` pour les soucis de mise à jour.
+10. **Console locale** : garder le terminal de `ro0t dashboard` ouvert, ne pas partager l'URL contenant `#ro0t_token=...`, protéger `console-runtime.json` (il contient le jeton de session) et arrêter la console par `ro0t stop` ou « Quitter Ro0t ».
 
 ---
 
-*Fin du guide d'utilisation. Voir [README.md](../README.md) pour la synthèse et [CLI_REFERENCE.md](CLI_REFERENCE.md) pour la liste compacte des options.*
+## 11. Ro0t Security Console (Phase 1)
+
+`ro0t dashboard` ouvre une interface locale complète dans le navigateur, servie uniquement sur `127.0.0.1` par le binaire Ro0t (assets React/TypeScript embarqués). Le guide détaillé (sécurité, API, dépannage, développement) est dans [CONSOLE.md](CONSOLE.md) ; voici l'essentiel.
+
+### 11.1 Navigation
+
+| Section | Module | Phase 1 |
+|---|---|---|
+| Vue d'ensemble | Accueil | Fonctionnel (état de la console, derniers scans, raccourcis) |
+| Découverte & analyse | Découverte réseau, Scanner réseau | Page de présentation (Phase 2) |
+| Découverte & analyse | Scanner de ports | Fonctionnel (plan en deux temps → tâche → résultat) |
+| Découverte & analyse | Explorateur de services, Explorateur d'hôtes | Page de présentation (Phase 2) |
+| Activité | Tâches, Historique des scans, Rapports | Fonctionnels |
+| Intelligence | Assistant IA, Fournisseurs IA | Page de présentation (Phase 3, aucune clé IA) |
+| Système | Paramètres, Stockage local | Fonctionnels |
+
+Le pied de page indique `Ro0t Security Console · Phase 1 · API locale protégée par jeton · Sondes loopback uniquement`.
+
+### 11.2 Parcours type
+
+1. `ro0t dashboard` : le navigateur s'ouvre avec le jeton dans le fragment d'URL ; la console l'extrait et le conserve en `sessionStorage`.
+2. **Scanner de ports** : choisir la cible (`127.0.0.1`, `localhost` ou `::1`), un profil (`quick`, `standard`, `custom` avec ports) ou des ports personnalisés, le timeout et la concurrence ; lancer l'analyse.
+3. L'interface affiche le plan et demande confirmation (`confirmation_token` valable 10 min). Confirmer crée une tâche (`tcp_scan`) dans **Tâches** (2 tâches actives max, progression en temps réel via WebSocket, annulation possible).
+4. Le scan terminé apparaît dans **Historique des scans** (recherche, filtre « ports ouverts uniquement », détail) et son rapport est consultable/téléchargeable dans **Rapports** (texte, JSON, HTML).
+5. **Paramètres** modifie `default_profile`, `default_timeout_ms`, `default_concurrency` et `auto_update` (les champs IA sont en lecture seule, Phase 3). **Stockage local** affiche les chemins et tailles de la base, de la configuration et du fichier d'exécution.
+6. **Quitter Ro0t** (ou `ro0t stop`) : si des tâches sont actives, la boîte de dialogue propose de les annuler ou d'« Interrompre et quitter » ; sans `force`, l'arrêt est refusé tant qu'il reste des tâches actives.
+
+### 11.3 Sécurité et limites
+
+- Écoute `127.0.0.1` uniquement ; `Host` et `Origin` contrôlés ; aucune requête sortante.
+- Jeton de session par lancement : `X-Ro0t-Token` pour l'API (sauf `GET /api/v1/health`, public et minimal), `?token=` pour `/ws` ; CSP stricte et en-têtes de sécurité sur toutes les réponses.
+- Plan à usage unique (10 min, 64 plans en attente max) ; toute cible non loopback renvoie `422 target_not_allowed` et le moteur revérifie la cible au lancement.
+- Arrêt protégé : `409 active_jobs` sans `force` ; avec `force`, annulation et grâce de 10 s.
+- Fichier `console-runtime.json` (mode `0600` sous Unix) : à considérer comme un secret local ; supprimé à l'arrêt propre.
+- Les tâches inachevées au démarrage sont marquées `interrupted` ; aucune purge automatique en Phase 1.
+- Limites : 2 tâches actives max, seule la tâche `tcp_scan`, pas d'IA, serveur HTTP IPv4 loopback uniquement, assets embarqués au build.
+
+---
+
+*Fin du guide d'utilisation. Voir [README.md](../README.md) pour la synthèse, [CLI_REFERENCE.md](CLI_REFERENCE.md) pour la liste compacte des options et [CONSOLE.md](CONSOLE.md) pour la console locale.*

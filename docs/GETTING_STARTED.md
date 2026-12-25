@@ -12,7 +12,10 @@ Ce document permet de prendre en main Ro0t_CLI `0.1.6` en quelques minutes. Le g
 **Pour compiler depuis les sources :**
 
 - Git ;
-- Rust stable et Cargo installés depuis <https://rustup.rs/>.
+- Rust stable et Cargo installés depuis <https://rustup.rs/> ;
+- pour embarquer une **Ro0t Security Console** à jour : Node.js 24 et npm
+  (compilation de `web/console` avant le binaire). Sans ce build, le binaire
+  embarque un HTML de repli indiquant la commande à exécuter.
 
 macOS n'est pas distribué (Windows et Linux, x64 et arm64, uniquement via npm).
 
@@ -32,10 +35,15 @@ Sous Linux : `command -v ro0t` au lieu de `where.exe ro0t`. Ouvrez un nouveau te
 ```powershell
 git clone https://github.com/Igor9944/Ro0t_h4ck.git
 Set-Location .\Ro0t_h4ck
+Set-Location .\web\console
+npm ci
+npm run build
+Set-Location ..\..
+$env:RO0T_REQUIRE_CONSOLE = "1"
 cargo build --release -p ro0t_cli --bin ro0t
 ```
 
-Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`.
+Le binaire Windows est `target\release\ro0t.exe` ; sous Linux, `target/release/ro0t`. Les exemples ci-dessous utilisent `.\target\release\ro0t.exe` avec PowerShell ; avec le paquet npm, remplacez-le simplement par `ro0t`. La variable `RO0T_REQUIRE_CONSOLE=1` fait échouer la compilation si `web/console/dist` est absent ; sans elle, un HTML de repli est embarqué (la console locale affiche alors « interface non compilée »). Le paquet npm publié `0.1.6` ne contient pas encore la console Phase 1 (celle-ci est intégrée à la branche `main`, pas encore publiée).
 
 ## Diagnostic et interfaces locales
 
@@ -96,6 +104,23 @@ Seuls les scans TCP (`--kind ports` et la partie TCP de `complete`) sont conserv
 
 Remplacez `SCAN_UUID` par l'identifiant affiché à la fin du scan. Un rapport n'écrase jamais un fichier existant. `history --compare UUID1 UUID2` compare deux scans du même hôte loopback.
 
+## Console locale Ro0t Security Console
+
+```powershell
+.\target\release\ro0t.exe dashboard
+```
+
+La console s'ouvre dans le navigateur sur `http://127.0.0.1:3000` avec un jeton de session dans le fragment d'URL. Elle reste au premier plan ; laissez le terminal ouvert. Options : `--port 5000` pour un autre port (`0` = port éphémère) et `--no-open` pour ne pas ouvrir le navigateur. Si un port est occupé, Ro0t bascule sur le suivant.
+
+Pour arrêter proprement la console depuis un autre terminal :
+
+```powershell
+.\target\release\ro0t.exe stop
+.\target\release\ro0t.exe stop --force
+```
+
+`stop` sans `--force` est refusé tant que des tâches sont actives ; `--force` les annule. Le bouton « Quitter Ro0t » de l'interface et Ctrl+C dans le terminal arrêtent aussi la console. La console écoute uniquement `127.0.0.1` et ne sonde que le loopback ; les modules Phase 2/3 (découverte réseau, services, hôtes, Assistant IA, Fournisseurs IA) sont des pages de présentation. Guide dédié : [CONSOLE.md](CONSOLE.md).
+
 ## Interface interactive, configuration et IA
 
 ```powershell
@@ -112,6 +137,6 @@ Remplacez `SCAN_UUID` par l'identifiant affiché à la fin du scan. Un rapport n
 
 ## Fichiers locaux
 
-La configuration (`config.toml`) et la base (`roothacker.db`) sont dans le répertoire de données utilisateur `Ro0t_CLI` (Windows `%LOCALAPPDATA%`, Linux `$XDG_DATA_HOME` ou `~/.local/share`). Surcharges : `RO0T_CLI_CONFIG_PATH` et `RO0T_CLI_DB_PATH`.
+La configuration (`config.toml`) et la base (`roothacker.db`) sont dans le répertoire de données utilisateur `Ro0t_CLI` (Windows `%LOCALAPPDATA%`, Linux `$XDG_DATA_HOME` ou `~/.local/share`). Surcharges : `RO0T_CLI_CONFIG_PATH`, `RO0T_CLI_DB_PATH` et `RO0T_CONSOLE_RUNTIME_PATH` (fichier `console-runtime.json` de la console). La console fait passer SQLite en schéma v2 (`console_jobs`, `console_preferences`).
 
-Les exports de rapports sont décrits dans [REPORTS.md](./REPORTS.md), la base dans [DATABASE.md](./DATABASE.md), et l'ensemble des commandes dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md) et [CLI_REFERENCE.md](CLI_REFERENCE.md).
+Les exports de rapports sont décrits dans [REPORTS.md](./REPORTS.md), la base dans [DATABASE.md](./DATABASE.md), la console dans [CONSOLE.md](./CONSOLE.md), et l'ensemble des commandes dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md) et [CLI_REFERENCE.md](CLI_REFERENCE.md).

@@ -14,6 +14,7 @@ r4-platform = { path = "../../crates/r4-platform" }
 r4-storage = { path = "../../crates/r4-storage" }
 r4-report = { path = "../../crates/r4-report" }
 r4-tui = { path = "../../crates/r4-tui" }
+r4-web = { path = "../../crates/r4-web" }
 anyhow.workspace = true
 clap.workspace = true
 tokio.workspace = true

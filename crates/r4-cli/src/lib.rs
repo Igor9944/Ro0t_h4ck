@@ -132,6 +132,21 @@ pub enum Commands {
     Settings,
     /// Ouvrir l'interface interactive dans le terminal
     Tui,
+    /// Ouvrir la console locale Ro0t Security Console (127.0.0.1 uniquement)
+    Dashboard {
+        /// Port d'écoute sur 127.0.0.1 (0 = port éphémère; port suivant si occupé)
+        #[arg(long, default_value_t = 3000)]
+        port: u16,
+        /// Ne pas ouvrir automatiquement le navigateur
+        #[arg(long)]
+        no_open: bool,
+    },
+    /// Arrêter proprement la console locale en cours d'exécution
+    Stop {
+        /// Interrompre aussi les tâches actives (refusé par défaut)
+        #[arg(long)]
+        force: bool,
+    },
     /// Vérifier la dernière version npm disponible
     Update,
 }
@@ -282,6 +297,31 @@ mod tests {
             Cli::try_parse_from(["ro0t", "update"]).unwrap().command,
             Commands::Update
         ));
+    }
+
+    #[test]
+    fn parses_dashboard_and_stop_commands() {
+        let defaults = Cli::try_parse_from(["ro0t", "dashboard"]).unwrap();
+        assert!(matches!(
+            defaults.command,
+            Commands::Dashboard {
+                port: 3000,
+                no_open: false
+            }
+        ));
+
+        let custom =
+            Cli::try_parse_from(["ro0t", "dashboard", "--port", "0", "--no-open"]).unwrap();
+        assert!(matches!(
+            custom.command,
+            Commands::Dashboard {
+                port: 0,
+                no_open: true
+            }
+        ));
+
+        let stop = Cli::try_parse_from(["ro0t", "stop", "--force"]).unwrap();
+        assert!(matches!(stop.command, Commands::Stop { force: true }));
     }
 
     #[test]

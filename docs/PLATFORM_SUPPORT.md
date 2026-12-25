@@ -20,6 +20,9 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
 | Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
 | Mise à jour automatique au lancement (lanceur npm) | IMPLEMENTED | VERIFIED | VERIFIED (tests npm CI, E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
+| Console locale — backend, API, tâches (Phase 1) | IMPLEMENTED | TESTED | NOT TESTED (CI à revalider) | VERIFIED (local) | NOT TESTED |
+| Console locale — interface React embarquée (Phase 1) | IMPLEMENTED | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
+| CI / release — assets console embarqués | PARTIAL | TESTED | NOT TESTED (workflow non exécuté) | NOT TESTED (workflow non exécuté) | NOT DISTRIBUTED |
 | Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
 | Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | SYN/ACK/FIN/NULL/Xmas (paquets bruts) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -36,7 +39,7 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
 
 - build release `ro0t.exe` (`x86_64-pc-windows-msvc`) ;
 - `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`
-  (suite complète, dont l'aide sans argument) ;
+  (suite complète, dont l'écran d'accueil sans argument) ;
 - tests npm : 43 tests passants avec le binaire natif réel, dont installateur
   (téléchargement, SHA-256, extraction, exécution, cas 404/manifeste
   invalide), lanceur E2E (args, `--version`, `--help`, code de sortie,
@@ -47,6 +50,24 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   servie localement, puis vérification dans un **nouveau processus PowerShell**
   : `ro0t --version`, `--help`, `doctor`, `scan` (port local ouvert), `where.exe ro0t` ;
 - désinstallation npm vérifiée.
+
+### Console locale (Phase 1) — Windows x64 vérifié localement
+
+- `npm run build` dans `web/console` (TypeScript `tsc --noEmit` + Vite) puis
+  compilation du binaire avec `RO0T_REQUIRE_CONSOLE=1` (assets embarqués) ;
+- tests `r4-web` et `r4-jobs` exécutés localement dans `cargo test --workspace` :
+  démarrage loopback et arrêt propre, refus `Host`/`Origin`/jeton, plan
+  confirmé → tâche → scan/rapport, refus non-loopback et réglages invalides,
+  bascule de port si occupé, `ro0t stop`, refus d'une seconde instance,
+  reprise des tâches inachevées, limite de 2 tâches actives, annulation en
+  file, arrêt avec/sans `force` ;
+- vérifications manuelles de l'interface (connexion par jeton, Accueil,
+  Scanner de ports, Tâches, Historique des scans, Rapports, Paramètres,
+  Stockage local, bouton « Quitter Ro0t », pages Phase 2/3 en présentation) ;
+- limite : l'envoi programmable de Ctrl+C sous Windows n'a pas pu être vérifié
+  dans l'environnement de test ; l'arrêt a été validé via `ro0t stop` et
+  l'interface. Sous Windows, les ports fermés expirent souvent au lieu d'être
+  refusés immédiatement (comportement normal).
 
 ## Statut vérifié via GitHub Actions
 
@@ -69,6 +90,11 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   (`0.1.5 → 0.1.6`, marqueur installé simulé en `0.1.5`). Le mécanisme est livré
   à partir de `0.1.6` ; les installations antérieures nécessitent une dernière
   mise à jour npm manuelle.
+- **Console locale (Phase 1)** : les workflows `ci.yml` et `release.yml` ont été
+  mis à jour pour installer Node.js 24, compiler `web/console` et exiger les
+  assets embarqués (`RO0T_REQUIRE_CONSOLE=1`). Ces modifications n'ont pas
+  encore été exécutées sur GitHub Actions et aucune release ni publication npm
+  n'a été faite pour la Phase 1.
 
 ## Limites des autres plateformes
 
@@ -84,7 +110,10 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
 
 - **Rust** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`.
+- **Console** : `cd web/console && npm ci && npm run build` (TypeScript + Vite),
+  puis éventuellement `RO0T_REQUIRE_CONSOLE=1 cargo build -p ro0t_cli` pour
+  vérifier l'embarquement des assets.
 - **npm** : `npm test --prefix npm/ro0t-cli`, et avec le binaire natif réel :
   `RO0T_TEST_BINARY=... RO0T_TEST_PLATFORM=... RO0T_TEST_ARCH=... npm test --prefix npm/ro0t-cli`.
-- Les tests SQLite et rapports ont été exécutés sous Windows et en CI Linux ;
-  aucun test macOS n'a été exécuté.
+- Les tests SQLite, rapports et console ont été exécutés sous Windows et en CI
+  Linux (hors console pour la CI) ; aucun test macOS n'a été exécuté.

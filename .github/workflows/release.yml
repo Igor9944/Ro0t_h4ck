@@ -12,6 +12,8 @@ jobs:
   verify:
     name: Verify source and package
     runs-on: ubuntu-latest
+    env:
+      RO0T_REQUIRE_CONSOLE: "1"
     steps:
       - name: Check out source (SHA-256)
         env:
@@ -29,6 +31,12 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
+
+      - name: Build embedded console assets
+        working-directory: web/console
+        run: |
+          npm ci
+          npm run build
 
       - name: Check tag and package versions
         env:
@@ -116,6 +124,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Build embedded console assets
+        working-directory: web/console
+        run: |
+          npm ci
+          npm run build
+
       - name: Add Rust target
         run: rustup target add ${{ matrix.target }}
 
@@ -125,9 +139,13 @@ jobs:
 
       - name: Run native-target tests
         if: ${{ matrix.run_native_tests }}
+        env:
+          RO0T_REQUIRE_CONSOLE: "1"
         run: cargo test --workspace --target ${{ matrix.target }}
 
       - name: Build release binary
+        env:
+          RO0T_REQUIRE_CONSOLE: "1"
         run: cargo build --release -p ro0t_cli --bin ro0t --target ${{ matrix.target }}
 
       - name: Diagnose build output

@@ -2,6 +2,141 @@
 
 use std::io::{self, BufRead, Write};
 
+const WELCOME_RIGHT_COLUMN: usize = 38;
+const QUICK_COMMAND_WIDTH: usize = 39;
+const ANSI_CYAN: &str = "36";
+const ANSI_BOLD_CYAN: &str = "1;36";
+const ANSI_BOLD: &str = "1";
+const ANSI_DIM: &str = "2";
+
+const WELCOME_ICON: [&str; 11] = [
+    "  ╔══════════════════════════╗",
+    "  ║  ●  ●  ●                 ║",
+    "  ║  ╭────────────────────╮  ║",
+    "  ║  │                    │  ║",
+    "  ║  │         >_         │  ║",
+    "  ║  │                    │  ║",
+    "  ║  ╰────────────────────╯  ║",
+    "  ╚════════════╤═════════════╝",
+    "               │",
+    "          ╔════╧═════╗",
+    "          ╚══════════╝",
+];
+
+const WELCOME_FEATURES: [&str; 5] = [
+    "Diagnostic & interfaces locales",
+    "Scan TCP / UDP (loopback)",
+    "Services, OS & évaluation défensive",
+    "Historique, rapports & assistant IA",
+    "Menu interactif (tui)",
+];
+
+const QUICK_COMMANDS: [(&str, &str); 4] = [
+    ("ro0t tui", "Menu interactif"),
+    ("ro0t scan --target 127.0.0.1 --yes", "Scan TCP loopback"),
+    ("ro0t doctor", "Diagnostic système"),
+    ("ro0t --help", "Aide complète"),
+];
+
+fn paint(enabled: bool, code: &str, text: &str) -> String {
+    if enabled {
+        format!("\x1b[{code}m{text}\x1b[0m")
+    } else {
+        text.to_string()
+    }
+}
+
+fn push_welcome_row(output: &mut String, color: bool, icon: &str, right: Option<&str>) {
+    match right {
+        Some(right) => {
+            let padded = format!("{icon:<WELCOME_RIGHT_COLUMN$}");
+            output.push_str(&paint(color, ANSI_CYAN, &padded));
+            output.push_str(right);
+        }
+        None => output.push_str(&paint(color, ANSI_CYAN, icon)),
+    }
+    output.push('\n');
+}
+
+fn style_quick_command(command: &str, color: bool) -> String {
+    let mut parts = command.splitn(2, ' ');
+    let binary = parts.next().unwrap_or(command);
+    match parts.next() {
+        Some(arguments) if !arguments.is_empty() => {
+            format!(
+                "{} {}",
+                paint(color, ANSI_BOLD_CYAN, binary),
+                paint(color, ANSI_BOLD, arguments)
+            )
+        }
+        _ => paint(color, ANSI_BOLD_CYAN, binary),
+    }
+}
+
+/// Render the branded startup screen shown when `ro0t` is launched without arguments.
+///
+/// `color` enables ANSI styling; callers should only enable it for interactive
+/// terminals that support colors. The plain variant stays aligned and readable.
+pub fn render_welcome(version: &str, color: bool) -> String {
+    let brand = "Ro0t_h4ck";
+    let tagline = "RUST · LOOPBACK-ONLY · DÉFENSIF";
+    let cli = format!(
+        "{} {}",
+        paint(color, ANSI_BOLD_CYAN, ">"),
+        paint(color, ANSI_BOLD, "CLI")
+    );
+    let brand_line = paint(color, ANSI_BOLD, brand);
+    let tagline_line = paint(color, ANSI_DIM, tagline);
+    let feature_lines: Vec<String> = WELCOME_FEATURES
+        .iter()
+        .map(|feature| format!("{} {feature}", paint(color, ANSI_BOLD_CYAN, ">")))
+        .collect();
+
+    let right_rows: [Option<&str>; 11] = [
+        Some(&cli),
+        None,
+        Some(&brand_line),
+        Some(&tagline_line),
+        None,
+        Some(&feature_lines[0]),
+        Some(&feature_lines[1]),
+        Some(&feature_lines[2]),
+        Some(&feature_lines[3]),
+        Some(&feature_lines[4]),
+        None,
+    ];
+
+    let mut output = String::from("\n");
+    for (icon, right) in WELCOME_ICON.iter().zip(right_rows) {
+        push_welcome_row(&mut output, color, icon, right);
+    }
+
+    output.push('\n');
+    output.push_str(&format!(
+        "  {} {}\n",
+        paint(color, ANSI_BOLD_CYAN, ">"),
+        paint(color, ANSI_BOLD, "Commandes rapides")
+    ));
+    for (command, description) in QUICK_COMMANDS {
+        let padding = " ".repeat(QUICK_COMMAND_WIDTH.saturating_sub(command.len()));
+        output.push_str(&format!(
+            "    {}{padding}{}\n",
+            style_quick_command(command, color),
+            paint(color, ANSI_DIM, description)
+        ));
+    }
+    output.push('\n');
+    output.push_str(&format!(
+        "  {}\n\n",
+        paint(
+            color,
+            ANSI_DIM,
+            &format!("{brand} v{version} · sondes actives limitées à localhost")
+        )
+    ));
+    output
+}
+
 /// Actions selectable from the interactive terminal dashboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuAction {
@@ -173,5 +308,76 @@ mod tests {
             prompt_menu(&mut input, &mut output, "désactivée").unwrap(),
             Some(MenuAction::Exit)
         );
+    }
+
+    fn strip_ansi(text: &str) -> String {
+        let mut output = String::new();
+        let mut chars = text.chars();
+        while let Some(ch) = chars.next() {
+            if ch == '\x1b' {
+                for next in chars.by_ref() {
+                    if next.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            } else {
+                output.push(ch);
+            }
+        }
+        output
+    }
+
+    #[test]
+    fn renders_branded_welcome_screen_in_plain_text() {
+        let screen = render_welcome("0.1.6", false);
+
+        assert!(!screen.contains('\x1b'));
+        assert!(screen.contains("Ro0t_h4ck"));
+        assert!(screen.contains("> CLI"));
+        assert!(screen.contains(">_"));
+        assert!(screen.contains("> Diagnostic & interfaces locales"));
+        assert!(screen.contains("> Scan TCP / UDP (loopback)"));
+        assert!(screen.contains("> Services, OS & évaluation défensive"));
+        assert!(screen.contains("> Historique, rapports & assistant IA"));
+        assert!(screen.contains("> Menu interactif (tui)"));
+        assert!(screen.contains("> Commandes rapides"));
+        assert!(screen.contains("ro0t tui"));
+        assert!(screen.contains("ro0t scan --target 127.0.0.1 --yes"));
+        assert!(screen.contains("ro0t doctor"));
+        assert!(screen.contains("ro0t --help"));
+        assert!(screen.contains("Ro0t_h4ck v0.1.6 · sondes actives limitées à localhost"));
+    }
+
+    #[test]
+    fn colored_welcome_screen_matches_plain_layout() {
+        let plain = render_welcome("0.1.6", false);
+        let colored = render_welcome("0.1.6", true);
+
+        assert!(colored.contains("\x1b["));
+        assert!(colored.contains("\x1b[0m"));
+        assert_eq!(strip_ansi(&colored), plain);
+    }
+
+    #[test]
+    fn welcome_icon_columns_stay_aligned() {
+        let screen = render_welcome("0.1.6", false);
+        let body = screen.strip_prefix('\n').unwrap_or(&screen);
+        let lines: Vec<&str> = body.lines().collect();
+
+        for icon in WELCOME_ICON {
+            assert!(icon.chars().count() < WELCOME_RIGHT_COLUMN, "icon: {icon}");
+        }
+        for index in [0, 2, 3, 5, 6, 7, 8, 9] {
+            let line = lines[index];
+            assert!(
+                line.chars().count() > WELCOME_RIGHT_COLUMN,
+                "row {index} is misaligned: {line}"
+            );
+        }
+        assert_eq!(lines[0].chars().nth(WELCOME_RIGHT_COLUMN), Some('>'));
+        assert_eq!(lines[2].chars().nth(WELCOME_RIGHT_COLUMN), Some('R'));
+        assert!(lines[0].contains("> CLI"));
+        assert!(lines[2].contains("Ro0t_h4ck"));
+        assert!(lines[5].contains("> Diagnostic & interfaces locales"));
     }
 }

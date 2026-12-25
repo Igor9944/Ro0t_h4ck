@@ -35,7 +35,8 @@ vérifie le registre npm et peut remplacer uniquement le binaire natif dans
 ```text
 Ro0t_h4ck/
 ├── apps/ro0t/                  # binaire Rust : crate ro0t_cli, bin ro0t
-├── crates/                     # moteur Rust (r4-cli, r4-core, r4-network, ...)
+├── crates/                     # moteur Rust (r4-cli, r4-core, r4-network, r4-jobs, r4-web, ...)
+├── web/console/                # interface React/TypeScript de la console (Phase 1), build -> dist embarqué
 ├── npm/ro0t-cli/               # package de distribution uniquement
 │   ├── bin/ro0t.js             # lanceur : auto-update, puis transmet args/stdout/stderr/code/signaux
 │   ├── scripts/archive.js      # création/inspection/extraction tar (tar.exe sous Windows)
@@ -48,8 +49,8 @@ Ro0t_h4ck/
 │   ├── package.json
 │   └── README.md
 ├── .github/workflows/
-│   ├── ci.yml                  # qualité Rust + tests npm sur Ubuntu/Windows
-│   ├── release.yml             # tag v* -> builds natifs, tests, release brouillon
+│   ├── ci.yml                  # assets console + qualité Rust + tests npm sur Ubuntu/Windows
+│   ├── release.yml             # tag v* -> assets console + builds natifs, tests, release brouillon
 │   └── publish-npm.yml         # publication manuelle OIDC après release publiée
 ├── docs/
 │   ├── INSTALLATION.md
@@ -186,18 +187,23 @@ Le manifeste épinglé a ce schéma :
 
 Le workflow `.github/workflows/release.yml` :
 
-1. vérifie que tag, version npm et versions Cargo sont identiques ;
-2. exécute `cargo fmt --check`, `cargo clippy -- -D warnings`,
+1. installe Node.js 24 et compile `web/console` (`npm ci && npm run build`) ;
+2. vérifie que tag, version npm et versions Cargo sont identiques ;
+3. exécute `cargo fmt --check`, `cargo clippy -- -D warnings`,
    `cargo test --workspace` et les tests npm ;
-3. compile et teste sur chaque runner natif (Windows x64/arm64, Linux
-   x64/arm64) ;
-4. exécute l'installateur et le lanceur avec le binaire natif de la cible ;
-5. packe l'archive, génère `release-manifest.json` avec les SHA-256 ;
-6. crée une **release GitHub en brouillon** (pas de publication publique
+4. compile et teste sur chaque runner natif (Windows x64/arm64, Linux
+   x64/arm64), avec les assets console exigés (`RO0T_REQUIRE_CONSOLE=1`) ;
+5. exécute l'installateur et le lanceur avec le binaire natif de la cible ;
+6. packe l'archive, génère `release-manifest.json` avec les SHA-256 ;
+7. crée une **release GitHub en brouillon** (pas de publication publique
    automatique) ;
-7. le workflow `publish-npm.yml`, déclenché manuellement, vérifie la release
+8. le workflow `publish-npm.yml`, déclenché manuellement, vérifie la release
    publiée, les quatre archives, les tests, puis publie avec npm trusted
    publishing/OIDC. Aucun token npm n'est stocké dans le dépôt.
+
+Les étapes `web/console` de `ci.yml` et `release.yml` sont en place pour la
+Phase 1 (console embarquée, intégrée à `main`) ; `0.1.6` ne contient pas encore
+la console.
 
 La première publication peut nécessiter une authentification npm manuelle
 protégée par 2FA pour créer le package ; ensuite, le trusted publisher OIDC
@@ -225,6 +231,10 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 ## Tests
 
 ```bash
+# Assets de la console (Phase 1, intégrée à main)
+cd web/console && npm ci && npm run build && cd ../..
+RO0T_REQUIRE_CONSOLE=1 cargo build -p ro0t_cli
+
 # Rust
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -309,6 +319,9 @@ npm update -g ro0t-cli # met aussi à jour le paquet npm (lanceur + scripts)
   `RO0T_NO_AUTO_UPDATE=1`.
 - Les sondes actives Rust restent limitées à `127.0.0.0/8` et `::1` ; les
   commandes non implémentées conservent leurs messages explicites.
+- La console locale (Phase 1) est servie uniquement sur `127.0.0.1`, avec un
+  jeton de session par lancement et des assets embarqués dans le binaire ; le
+  paquet npm publié `0.1.6` ne la contient pas encore.
 - La vérification repose sur le manifeste embarqué dans le paquet npm et sur
   les releases GitHub. Un utilisateur qui modifie le manifeste ou le paquet
   sort du modèle d'intégrité fourni ; npm et GitHub restent la source de

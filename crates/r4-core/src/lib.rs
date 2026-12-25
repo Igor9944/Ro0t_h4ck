@@ -59,12 +59,32 @@ pub fn prepare_tcp_scan(plan: &ScanPlan) -> Result<ScanSession, ScanExecutionErr
 
 /// Run a TCP Connect scan for a prepared session after the caller confirms it.
 pub async fn execute_tcp_scan(
-    mut session: ScanSession,
+    session: ScanSession,
     plan: ScanPlan,
     database: &mut Database,
     events: mpsc::Sender<ScanEvent>,
     cancellation: watch::Receiver<bool>,
 ) -> Result<(ScanSession, TcpScanReport), ScanExecutionError> {
+    execute_tcp_scan_with(session, plan, events, cancellation, |record| {
+        database.save_scan(record)
+    })
+    .await
+}
+
+/// Run a confirmed TCP Connect scan and delegate final persistence to `persist`.
+///
+/// This lets long-lived callers (console jobs) keep storage available for other
+/// queries while the network scan is running.
+pub async fn execute_tcp_scan_with<F>(
+    mut session: ScanSession,
+    plan: ScanPlan,
+    events: mpsc::Sender<ScanEvent>,
+    cancellation: watch::Receiver<bool>,
+    persist: F,
+) -> Result<(ScanSession, TcpScanReport), ScanExecutionError>
+where
+    F: FnOnce(&ScanRecord) -> Result<(), StorageError>,
+{
     if session.state != ScanLifecycle::AwaitingConfirmation || session.id != plan.scan_id {
         return Err(ScanExecutionError::SessionNotPrepared);
     }
@@ -118,7 +138,7 @@ pub async fn execute_tcp_scan(
         cancelled: report.cancelled,
         ports: report.results.clone(),
     };
-    if let Err(error) = database.save_scan(&record) {
+    if let Err(error) = persist(&record) {
         lifecycle = transition(lifecycle, ScanLifecycle::Failed)?;
         session.state = lifecycle;
         if let Err(event_error) = emit_lifecycle(&events, report.scan_id, lifecycle).await {

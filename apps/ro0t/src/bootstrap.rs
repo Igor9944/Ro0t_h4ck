@@ -1,5 +1,5 @@
 use anyhow::{Context, bail};
-use clap::{CommandFactory, Parser};
+use clap::Parser;
 use r4_cli::{AiAction, Cli, Commands, DiscoverKind, ProfileArg, ReportFormatArg, ScanKind};
 use r4_common::{AppConfig, CONFIG_KEYS};
 use r4_core::{execute_tcp_scan, prepare_tcp_scan};
@@ -16,7 +16,7 @@ use r4_platform::{
 };
 use r4_report::{ReportFormat, write_new};
 use r4_storage::{Database, MAX_HISTORY_LIMIT, ScanRecord};
-use r4_tui::{MenuAction, prompt_menu};
+use r4_tui::{MenuAction, prompt_menu, render_welcome};
 use std::{
     io::{self, IsTerminal, Write},
     net::IpAddr,
@@ -25,6 +25,53 @@ use std::{
 };
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
+
+#[cfg(windows)]
+fn enable_windows_virtual_terminal() -> bool {
+    use std::ffi::c_void;
+
+    const STD_OUTPUT_HANDLE: u32 = -11_i32 as u32;
+    const ENABLE_VIRTUAL_TERMINAL_PROCESSING: u32 = 0x0004;
+    const INVALID_HANDLE_VALUE: isize = -1;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(std_handle: u32) -> *mut c_void;
+        fn GetConsoleMode(console_handle: *mut c_void, mode: *mut u32) -> i32;
+        fn SetConsoleMode(console_handle: *mut c_void, mode: u32) -> i32;
+    }
+
+    unsafe {
+        let handle = GetStdHandle(STD_OUTPUT_HANDLE);
+        if handle.is_null() || handle as isize == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        let mut mode = 0;
+        if GetConsoleMode(handle, &mut mode) == 0 {
+            return false;
+        }
+        if mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0 {
+            return true;
+        }
+        SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
+    }
+}
+
+fn color_output_enabled() -> bool {
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+    let dumb_terminal = std::env::var("TERM").is_ok_and(|value| value == "dumb");
+    if no_color || dumb_terminal || !io::stdout().is_terminal() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        enable_windows_virtual_terminal()
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
 
 pub async fn run() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -35,9 +82,10 @@ pub async fn run() -> anyhow::Result<()> {
         .init();
 
     if std::env::args_os().nth(1).is_none() {
-        let mut command = Cli::command();
-        command.print_help()?;
-        println!();
+        let welcome = render_welcome(env!("CARGO_PKG_VERSION"), color_output_enabled());
+        let mut stdout = io::stdout();
+        stdout.write_all(welcome.as_bytes())?;
+        stdout.flush()?;
         return Ok(());
     }
 
@@ -125,12 +173,141 @@ pub async fn run() -> anyhow::Result<()> {
         Commands::Update => check_for_updates(),
         Commands::Settings => show_settings(),
         Commands::Tui => run_tui().await,
+        Commands::Dashboard { port, no_open } => run_dashboard(port, no_open).await,
+        Commands::Stop { force } => stop_console(force).await,
         Commands::Config { key, value } => manage_config(key, value),
         Commands::Ai {
             action,
             target,
             yes,
         } => run_ai(action, target, yes),
+    }
+}
+
+async fn run_dashboard(port: u16, no_open: bool) -> anyhow::Result<()> {
+    let db_path = database_path()?;
+    let config_path = config_path()?;
+    let runtime_path = console_runtime_path()?;
+    let options = r4_web::WebOptions {
+        port,
+        db_path: db_path.clone(),
+        config_path: config_path.clone(),
+        runtime_path: runtime_path.clone(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+    };
+    let server = r4_web::launch(options)
+        .await
+        .context("impossible de démarrer la console locale")?;
+    let actual_port = server.port();
+    let url = server.url_with_token();
+
+    println!("Ro0t Security Console");
+    println!("  URL      : {url}");
+    if port != 0 && port != actual_port {
+        println!("  Note     : port {port} occupé, bascule sur {actual_port}");
+    }
+    println!("  Écoute   : 127.0.0.1:{actual_port} (loopback uniquement)");
+    println!("  Base     : {}", db_path.display());
+    println!("  Config   : {}", config_path.display());
+    println!("  Runtime  : {}", runtime_path.display());
+    println!("  Arrêt    : bouton « Quitter Ro0t », `ro0t stop`, ou Ctrl+C");
+    println!("  Sécurité : jeton de session requis; ne partagez pas cette URL.");
+    println!();
+    println!("Console prête. Laissez ce terminal ouvert.");
+    let _ = io::stdout().flush();
+
+    if !no_open {
+        open_console_browser(&url);
+    }
+
+    let state = server.state();
+    let wait = server.wait();
+    tokio::pin!(wait);
+    tokio::select! {
+        signal = tokio::signal::ctrl_c() => {
+            signal.context("impossible d'écouter Ctrl+C")?;
+            println!("\nArrêt de la console demandé...");
+            if let Err(error) = state.shutdown_system(true).await {
+                eprintln!("Avertissement pendant l'arrêt: {error}");
+            }
+            wait.await.context("erreur pendant l'arrêt de la console")?;
+            println!("Console arrêtée proprement.");
+            Ok(())
+        }
+        result = &mut wait => {
+            result.context("le serveur local s'est arrêté avec une erreur")?;
+            println!("Console arrêtée.");
+            Ok(())
+        }
+    }
+}
+
+async fn stop_console(force: bool) -> anyhow::Result<()> {
+    let runtime_path = console_runtime_path()?;
+    match r4_web::stop_running_instance(&runtime_path, force).await {
+        Ok(r4_web::StopOutcome::Stopped {
+            port,
+            cancelled_jobs,
+        }) => {
+            println!("Console Ro0t arrêtée (port {port}).");
+            if cancelled_jobs > 0 {
+                println!("{cancelled_jobs} tâche(s) active(s) interrompue(s).");
+            }
+            Ok(())
+        }
+        Ok(r4_web::StopOutcome::ActiveJobs { port, count }) => bail!(
+            "{count} tâche(s) active(s) sur la console locale (port {port}); \
+             utilisez `ro0t stop --force` pour les interrompre"
+        ),
+        Err(r4_web::StopError::NotRunning(message)) => {
+            println!("Aucune console Ro0t à arrêter: {message}.");
+            Ok(())
+        }
+        Err(error) => Err(error).context("impossible d'arrêter la console locale"),
+    }
+}
+
+fn console_runtime_path() -> anyhow::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("RO0T_CONSOLE_RUNTIME_PATH")
+        && !path.is_empty()
+    {
+        return Ok(PathBuf::from(path));
+    }
+    Ok(r4_web::runtime_path_for_db(&database_path()?))
+}
+
+#[cfg(windows)]
+fn open_console_browser(url: &str) {
+    let mut command = Command::new("cmd");
+    command.args(["/C", "start", "", url]);
+    spawn_browser(command, url);
+}
+
+#[cfg(target_os = "macos")]
+fn open_console_browser(url: &str) {
+    let mut command = Command::new("open");
+    command.arg(url);
+    spawn_browser(command, url);
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_console_browser(url: &str) {
+    let mut command = Command::new("xdg-open");
+    command.arg(url);
+    spawn_browser(command, url);
+}
+
+#[cfg(not(any(windows, unix)))]
+fn open_console_browser(url: &str) {
+    println!("Ouvrez manuellement la console dans votre navigateur : {url}");
+}
+
+fn spawn_browser(mut command: Command, url: &str) {
+    match command.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        Ok(_) => {}
+        Err(_) => {
+            println!("Impossible d'ouvrir le navigateur automatiquement; ouvrez : {url}");
+        }
     }
 }
 

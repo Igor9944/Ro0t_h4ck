@@ -23,9 +23,10 @@ ro0t discover
 
 Node.js 18+ et npm sont requis. Pas de Rust, Cargo ou Docker.
 
-Guide d'utilisation complet (commandes, options, TUI, configuration, IA,
+Guide d'utilisation complet (commandes, options, TUI, console locale, configuration, IA,
 dépannage) : [docs/GUIDE_UTILISATION.md](https://github.com/Igor9944/Ro0t_h4ck/blob/main/docs/GUIDE_UTILISATION.md).
 Référence CLI : [docs/CLI_REFERENCE.md](https://github.com/Igor9944/Ro0t_h4ck/blob/main/docs/CLI_REFERENCE.md).
+Guide de la console locale : [docs/CONSOLE.md](https://github.com/Igor9944/Ro0t_h4ck/blob/main/docs/CONSOLE.md).
 
 ## Installation et vérification
 
@@ -51,11 +52,18 @@ Sur Windows PowerShell, mettez les listes de ports entre guillemets :
 `ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes`. Le CLI accepte aussi
 des séparateurs espaces/virgules, mais les guillemets sont plus déterministes.
 
-`ro0t` sans sous-commande affiche l'aide (code 0). Les sondes actives restent
+`ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides, code 0). Les sondes actives restent
 limitées au loopback ; la configuration (`settings`/`config`), le menu
 interactif (`tui`), les scans loopback (`ports`, `udp`, `services`, `os`,
 `vulnerabilities`, `complete`, `hosts`, `assess`) et l'aide IA (`ai`) sont
 disponibles.
+
+La **Ro0t Security Console (Phase 1)** est intégrée à la branche `main` du
+dépôt (pas encore publiée dans `0.1.6`) : `ro0t dashboard` sert une interface
+locale embarquée sur `127.0.0.1` uniquement (scanner de ports, tâches en
+arrière-plan, historique, rapports, paramètres, stockage local, arrêt par
+`ro0t stop` ou « Quitter Ro0t »). Les modules Phase 2/3 de la console sont des
+pages de présentation.
 
 ## Mise à jour / désinstallation
 
@@ -114,6 +122,9 @@ mise à jour automatique.
   loopback uniquement (`127.0.0.0/8` et `::1`).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et bases CVE : non implémentés.
+- Console locale (Phase 1) : écoute `127.0.0.1` uniquement, jeton de session
+  par lancement, 2 tâches actives maximum, seule la tâche `tcp_scan` existe,
+  aucune clé ni fournisseur IA ; les pages Phase 2/3 sont des présentations.
 - macOS non distribué (`os` limité à `win32` et `linux`).
 - La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.6` ou plus récent.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des
