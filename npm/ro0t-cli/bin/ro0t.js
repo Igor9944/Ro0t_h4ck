@@ -60,7 +60,25 @@ function runCli(binaryPath, args, spawnProcess = spawn, signalSource = process) 
 
 async function main(args = process.argv.slice(2), options = {}) {
   const packageRoot = options.packageRoot || path.resolve(__dirname, "..");
-  const binaryPath = options.binaryPath || getBinaryPath(packageRoot);
+  const env = options.env || process.env;
+  if (!options.binaryPath && options.autoUpdate !== false) {
+    const { maybeAutoUpdate } = require("../scripts/auto-update");
+    await maybeAutoUpdate({
+      packageRoot,
+      args,
+      env,
+      log: options.log,
+      configPath: options.configPath,
+      registryUrl: options.registryUrl,
+      releasesUrl: options.releasesUrl,
+      checkTimeoutMs: options.checkTimeoutMs,
+      downloadTimeoutMs: options.downloadTimeoutMs,
+      disabled: options.autoUpdateDisabled
+    });
+  }
+  const binaryPath =
+    options.binaryPath ||
+    getBinaryPath(packageRoot, env.RO0T_TEST_PLATFORM || process.platform, env.RO0T_TEST_ARCH || process.arch);
   if (!fs.existsSync(binaryPath)) {
     throw new Error(
       `The ro0t binary is missing at ${binaryPath}. Reinstall with "npm install -g ro0t-cli" or run "npm rebuild -g ro0t-cli".`

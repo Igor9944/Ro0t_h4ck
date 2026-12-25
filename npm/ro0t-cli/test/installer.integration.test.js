@@ -115,6 +115,11 @@ test("downloads, verifies, extracts, and executes the native release binary", {
     assert.equal(installed.version, packageJson.version);
     assert.equal(path.basename(installed.binaryPath), fixture.target.binary);
     assert.equal(await fs.readFile(installed.binaryPath).then((bytes) => bytes.length > 0), true);
+    const marker = await fs.readFile(
+      path.join(fixture.packageRoot, "vendor", fixture.target.id, ".ro0t-version"),
+      "utf8"
+    );
+    assert.equal(marker.trim(), packageJson.version);
   });
 });
 

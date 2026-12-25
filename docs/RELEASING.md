@@ -22,7 +22,7 @@ Pop-Location
 ```
 
 Le workflow `.github/workflows/release.yml` démarre uniquement sur un tag de
-version, par exemple `v0.1.5`. Il teste le workspace, puis compile et exécute
+version, par exemple `v0.1.6`. Il teste le workspace, puis compile et exécute
 les tests sur les runners natifs Windows x64/ARM64 et Linux x64/ARM64 (quatre
 cibles ; macOS n'est pas distribué). Chaque cible x64 valide aussi le
 téléchargement local, l'intégrité, l'extraction et l'exécution du binaire via
@@ -33,8 +33,8 @@ Après avoir commité et poussé les changements avec autorisation, créer et
 pousser le tag voulu :
 
 ```sh
-git tag v0.1.5
-git push origin v0.1.5
+git tag v0.1.6
+git push origin v0.1.6
 ```
 
 Après réussite des quatre cibles, le workflow crée une **GitHub Release en
@@ -74,7 +74,7 @@ Configuration requise sur npm :
 3. Dans les réglages GitHub, configurer l'environnement `npm-publish` avec les
    approbateurs requis et protéger les tags de release.
 4. Depuis **Actions → Publish npm package → Run workflow**, fournir la version
-   sans `v`, par exemple `0.1.5`.
+   sans `v`, par exemple `0.1.6`.
 
 Un `npm error code E404` / `404 Not Found - PUT https://registry.npmjs.org/ro0t-cli`
 à l'étape `npm publish` signifie que ce trusted publisher est absent ou ne
@@ -100,5 +100,11 @@ ro0t --version
 ro0t doctor
 ```
 
-Les utilisateurs mettent à jour avec `npm update -g ro0t-cli`; la commande
-`ro0t update` informe sans installer silencieusement.
+Les utilisateurs connectés au registre npm sont mis à jour automatiquement au
+prochain lancement de `ro0t` (le lanceur installe le binaire vérifié de la
+release publiée la plus récente). `ro0t update` informe sans rien modifier et
+`npm update -g ro0t-cli` resynchronise le paquet npm complet (lanceur et
+scripts). Après publication, vérifier aussi la mise à jour automatique depuis
+une installation `0.1.5` ou antérieure : `ro0t doctor` doit afficher
+`ro0t: mise à jour automatique 0.1.5 → <version> installée.` puis
+`ro0t --version` la nouvelle version.

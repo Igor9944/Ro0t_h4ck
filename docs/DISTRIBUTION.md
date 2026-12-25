@@ -17,14 +17,18 @@ npm install -g ro0t-cli
               +-- vérification SHA-256
               +-- extraction d'un fichier unique
               +-- exécution de ro0t --version
-              +-- installation atomique dans vendor/<cible>/
+              +-- installation atomique dans vendor/<cible>/ (+ .ro0t-version)
                      |
                      v
-ro0t (bin/ro0t.js)  -->  binaire Rust natif  -->  moteur Rust
+ro0t (bin/ro0t.js)  -->  auto-update éventuelle (scripts/auto-update.js)
+                     -->  binaire Rust natif  -->  moteur Rust
 ```
 
-Le lanceur ne télécharge rien et ne réinstalle rien. L'installation n'a lieu
-qu'à `npm install`, `npm update` ou `npm rebuild` du paquet global.
+Le lanceur ne réinstalle rien au sens de npm : il ne réécrit pas
+`node_modules/ro0t-cli` (ni `package.json` ni les shims). Au démarrage, il
+vérifie le registre npm et peut remplacer uniquement le binaire natif dans
+`vendor/<cible>/` par la version vérifiée d'une release plus récente
+(voir « Mise à jour automatique »).
 
 ## Arborescence
 
@@ -33,13 +37,14 @@ Ro0t_h4ck/
 ├── apps/ro0t/                  # binaire Rust : crate ro0t_cli, bin ro0t
 ├── crates/                     # moteur Rust (r4-cli, r4-core, r4-network, ...)
 ├── npm/ro0t-cli/               # package de distribution uniquement
-│   ├── bin/ro0t.js             # lanceur : transmet args/stdout/stderr/code/signaux
+│   ├── bin/ro0t.js             # lanceur : auto-update, puis transmet args/stdout/stderr/code/signaux
 │   ├── scripts/archive.js      # création/inspection/extraction tar (tar.exe sous Windows)
+│   ├── scripts/auto-update.js  # mise à jour du binaire au lancement (registre npm + release vérifiée)
 │   ├── scripts/install.js      # postinstall : télécharge, vérifie, installe
 │   ├── scripts/resolve-platform.js
 │   ├── scripts/verify-binary.js
 │   ├── scripts/verify-release.js
-│   ├── test/                   # tests unitaires, intégration installateur, E2E lanceur
+│   ├── test/                   # tests unitaires, intégration installateur, auto-update, E2E lanceur
 │   ├── package.json
 │   └── README.md
 ├── .github/workflows/
@@ -67,7 +72,7 @@ synchronisée avec `apps/ro0t/Cargo.toml` et `crates/r4-cli/Cargo.toml`.
 | Champ | Valeur / rôle |
 |---|---|
 | `name` | `ro0t-cli` (publié sur npm : https://www.npmjs.com/package/ro0t-cli) |
-| `version` | `0.1.5`, identique aux versions Cargo (dernière version publiée sur npm) |
+| `version` | `0.1.6`, identique aux versions Cargo (dernière version publiée sur npm) |
 | `description` | `Rust-powered network scanner and security auditing CLI.` |
 | `bin.ro0t` | `bin/ro0t.js` |
 | `os` / `cpu` | quatre cibles natives : win32/linux x64/arm64 |
@@ -104,9 +109,11 @@ Si le nom `ro0t-cli` était déjà pris, l'alternative cohérente est
    multiples ;
 9. extrait dans un répertoire temporaire, exécute `ro0t --version` et exige
    exactement `ro0t <version>` ;
-10. installe atomiquement (fichier temporaire puis renommage) dans
-    `node_modules/ro0t-cli/vendor/<cible>/<binaire>`, puis recommande la
-    vérification `--version` ;
+10. installe atomiquement dans
+    `node_modules/ro0t-cli/vendor/<cible>/<binaire>` (fichier temporaire ;
+    sous Windows, l'ancien binaire est déplacé en sauvegarde puis restauré si
+    le renommage échoue), écrit le marqueur `.ro0t-version`, puis recommande
+    la vérification `--version` ;
 11. nettoie le temporaire, même en cas d'erreur.
 
 Aucun binaire non vérifié n'est exécuté ni installé. Le lanceur ne redonne
@@ -133,6 +140,8 @@ Erreurs prévues et messages explicites :
 
 ## Lanceur `bin/ro0t.js`
 
+- applique la mise à jour automatique décrite ci-dessous (sauf `--version`,
+  `-V`, `--help`, `-h`, `RO0T_NO_AUTO_UPDATE=1` ou `auto_update = false`) ;
 - résout `vendor/<cible>/<binaire>` (`ro0t.exe` sous Windows, `ro0t` ailleurs) ;
 - vérifie l'existence et le bit exécutable ;
 - spawne le binaire avec `stdio: "inherit"` : stdin, stdout, stderr sont
@@ -163,11 +172,11 @@ Le manifeste épinglé a ce schéma :
 ```json
 {
   "schemaVersion": 1,
-  "version": "0.1.5",
+  "version": "0.1.6",
   "assets": [
     {
       "platform": "windows-x64",
-      "file": "ro0t-v0.1.5-windows-x64.tar.gz",
+      "file": "ro0t-v0.1.6-windows-x64.tar.gz",
       "binary": "ro0t.exe",
       "sha256": "<64 caractères hexadécimaux>"
     }
@@ -200,15 +209,15 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
   CI ; build de release, tests natifs et tests E2E installateur/lanceur
   réussis dans le workflow de release ; installation globale réelle depuis le
   registre npm vérifiée (`npm install -g ro0t-cli`, `ro0t --version` →
-  `ro0t 0.1.5`, `ro0t doctor`).
+  `ro0t 0.1.6`, `ro0t doctor`).
 - **Linux x64** : tests Rust, npm et archives de distribution verts dans
   GitHub Actions CI ; build de release, tests natifs et tests E2E
   installateur/lanceur réussis dans le workflow de release.
 - **Windows ARM64 et Linux ARM64** : compilés en multiplateforme et
   empaquetés par le workflow de release (archives et SHA-256 incluses dans la
-  release `v0.1.5` et le manifeste npm) ; pas de tests exécutés sur ces
+  release `v0.1.6` et le manifeste npm) ; pas de tests exécutés sur ces
   architectures.
-- **Publication npm** : `ro0t-cli@0.1.5` publié par `publish-npm.yml` via npm
+- **Publication npm** : `ro0t-cli@0.1.6` publié par `publish-npm.yml` via npm
   trusted publishing (OIDC) avec `release-manifest.json` embarqué et
   attestation de provenance SLSA.
 - **macOS** : non distribué, aucun build.
@@ -233,20 +242,56 @@ RO0T_TEST_PLATFORM=win32 RO0T_TEST_ARCH=x64 \
 Les tests couvrent : détection des quatre cibles, rejet des plateformes inconnues,
 SHA-256 (correct et invalide), extraction d'un fichier unique, manifeste
 incohérent, asset HTTP 404, téléchargement/vérification/extraction/exécution
-du binaire natif, lanceur (args, code de sortie, binaire manquant, signal)
-et E2E lanceur avec un binaire réel.
+du binaire natif, lanceur (args, code de sortie, binaire manquant, signal),
+E2E lanceur avec un binaire réel, et mise à jour automatique (comparaison
+SemVer, opt-out config/env, registre injoignable, tarball npm corrompu,
+archive SHA-256 invalide, manifeste incohérent ou absent, remplacement réel
+du binaire et E2E du lanceur qui se met à jour puis exécute la nouvelle
+version).
 
-## Mise à jour
+## Mise à jour automatique
+
+Le lanceur npm (`scripts/auto-update.js`, appelé par `bin/ro0t.js` avant de
+démarrer le binaire) :
+
+1. ignore `--version`, `-V`, `--help`, `-h` (aucune requête réseau) ;
+2. est actif par défaut ; il est désactivé si `auto_update = false` dans
+   `config.toml` (`RO0T_CLI_CONFIG_PATH` ou dossier de données
+   `Ro0t_CLI/config.toml`) ou si `RO0T_NO_AUTO_UPDATE` vaut une valeur autre
+   que vide, `0`, `false`, `no`, `off` ;
+3. lit la version installée dans `vendor/<cible>/.ro0t-version`, à défaut
+   `package.json` ;
+4. interroge `<registre>/ro0t-cli/latest` (registre par défaut
+   `https://registry.npmjs.org`, timeout 2,5 s, surcharge
+   `RO0T_REGISTRY_URL`) ; toute erreur réseau est ignorée silencieusement ;
+5. s'arrête si la version publiée n'est pas strictement plus récente ;
+6. télécharge le tarball npm indiqué par `dist.tarball` (limite 10 MiB) et
+   vérifie le condensat `sha512` de `dist.integrity` ;
+7. extrait uniquement `package/release-manifest.json` du tarball via `tar`,
+   valide le manifeste (schéma 1, version = version publiée, asset unique pour
+   la cible) ;
+8. télécharge l'archive `${RO0T_RELEASES_URL:-GitHub Releases}/v<version>/<fichier>`
+   (limite 100 MiB), vérifie son SHA-256, l'extrait, exécute `ro0t --version`
+   et exige exactement `ro0t <version>` ;
+9. remplace le binaire dans `vendor/<cible>/` (temporaire + sauvegarde sous
+   Windows) puis écrit `.ro0t-version` ; affiche
+   `ro0t: mise à jour automatique <ancienne> → <nouvelle> installée.` sur
+   stderr ;
+10. en cas d'échec après détection d'une mise à jour, affiche
+    `ro0t: mise à jour automatique vers <version> impossible (...). Version <ancienne> conservée.`
+    et lance le binaire existant.
+
+Les variables `RO0T_RELEASES_URL` et `RO0T_REGISTRY_URL` servent aux miroirs
+internes et aux tests ; le manifeste et les SHA-256 restent vérifiés comme
+pour l'installation. `RO0T_UPDATE_TIMEOUT_MS` ajuste le timeout de la
+vérification et `RO0T_DEBUG_UPDATE=1` rend visibles les échecs de
+vérification.
+
+Commandes manuelles :
 
 ```powershell
-ro0t update
-```
-
-la seule version publique npm et affiche la commande recommandée, sans
-installer. L'utilisateur exécute :
-
-```powershell
-npm update -g ro0t-cli
+ro0t update            # affiche la version npm disponible (curl)
+npm update -g ro0t-cli # met aussi à jour le paquet npm (lanceur + scripts)
 ```
 
 ## Sécurité et limites
@@ -255,7 +300,11 @@ npm update -g ro0t-cli
 - Aucune commande shell arbitraire, aucun privilège administrateur automatique,
   aucune désactivation de contrôle Windows, aucune collecte de télémétrie.
 - L'installeur n'exécute que le binaire dont le SHA-256 et la version ont été
-  vérifiés, et n'extrait qu'un fichier régulier unique.
+  vérifiés, et n'extrait qu'un fichier régulier unique ; la mise à jour
+  automatique applique les mêmes contrôles avant de remplacer le binaire.
+- La mise à jour automatique ne s'exécute jamais pour `--version`/`--help`,
+  échoue sans effet hors ligne, et se désactive via `auto_update = false` ou
+  `RO0T_NO_AUTO_UPDATE=1`.
 - Les sondes actives Rust restent limitées à `127.0.0.0/8` et `::1` ; les
   commandes non implémentées conservent leurs messages explicites.
 - La vérification repose sur le manifeste embarqué dans le paquet npm et sur

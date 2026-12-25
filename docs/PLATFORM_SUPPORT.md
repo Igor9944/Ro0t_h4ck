@@ -19,6 +19,7 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | Lanceur npm (args, stdout/stderr, code de sortie, signaux) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED | NOT DISTRIBUTED |
 | Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
 | Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
+| Mise à jour automatique au lancement (lanceur npm) | IMPLEMENTED | VERIFIED | VERIFIED (tests npm CI, E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
 | Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
 | Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | SYN/ACK/FIN/NULL/Xmas (paquets bruts) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -36,10 +37,12 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
 - build release `ro0t.exe` (`x86_64-pc-windows-msvc`) ;
 - `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`
   (suite complète, dont l'aide sans argument) ;
-- tests npm : 30 tests passants avec le binaire natif réel, dont installateur
+- tests npm : 43 tests passants avec le binaire natif réel, dont installateur
   (téléchargement, SHA-256, extraction, exécution, cas 404/manifeste
-  invalide) et lanceur E2E (args, `--version`, `--help`, code de sortie,
-  binaire manquant) ;
+  invalide), lanceur E2E (args, `--version`, `--help`, code de sortie,
+  binaire manquant) et mise à jour automatique (tarball/archive/manifeste
+  invalides, remplacement réel, E2E lanceur qui se met à jour puis exécute la
+  nouvelle version) ;
 - installation globale avec un paquet source + manifeste injecté et une release
   servie localement, puis vérification dans un **nouveau processus PowerShell**
   : `ro0t --version`, `--help`, `doctor`, `scan` (port local ouvert), `where.exe ro0t` ;
@@ -52,15 +55,17 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   tests npm, construction des quatre archives de distribution
   (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`) et validation
   du manifeste SHA-256.
-- **Release (`v0.1.5`, `.github/workflows/release.yml`)** : vérification des
+- **Release (`v0.1.6`, `.github/workflows/release.yml`)** : vérification des
   versions, qualité et tests, builds des quatre cibles, tests natifs et tests
-  E2E installateur/lanceur npm réussis sur `windows-x64` et `linux-x64`, puis
-  release GitHub publiée avec les quatre archives et `release-manifest.json`.
-- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.1.5` publié via npm
+  E2E installateur/lanceur/mise à jour npm réussis sur `windows-x64` et
+  `linux-x64`, puis release GitHub publiée avec les quatre archives et
+  `release-manifest.json`.
+- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.1.6` publié via npm
   trusted publishing (OIDC), avec `release-manifest.json` embarqué et
   attestation de provenance SLSA ; installation globale réelle depuis le
   registre vérifiée sous Windows x64 (`npm install -g ro0t-cli`,
-  `ro0t --version` → `ro0t 0.1.5`, `ro0t doctor`).
+  `ro0t --version` → `ro0t 0.1.6`, `ro0t doctor`) et mise à jour automatique
+  `0.1.5 → 0.1.6` vérifiée au lancement.
 
 ## Limites des autres plateformes
 
@@ -70,7 +75,7 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   n'autorise que `win32` et `linux`, et l'installeur refuse `darwin` avant
   tout téléchargement.
 - La version npm `0.1.3` a été publiée sans `release-manifest.json` et ne peut
-  pas installer de binaire ; utiliser `0.1.5` ou plus récent.
+  pas installer de binaire ; utiliser `0.1.6` ou plus récent.
 
 ## Tests
 

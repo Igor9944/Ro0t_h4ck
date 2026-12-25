@@ -44,7 +44,9 @@ async function makePackage(directory, withBinary) {
 
 const execFileAsync = promisify(execFile);
 const runLauncher = (packageRoot, args) =>
-  execFileAsync(process.execPath, [path.join(packageRoot, "bin/ro0t.js"), ...args]);
+  execFileAsync(process.execPath, [path.join(packageRoot, "bin/ro0t.js"), ...args], {
+    env: { ...process.env, RO0T_NO_AUTO_UPDATE: "1" }
+  });
 
 after(async () => {
   await Promise.all(

@@ -177,8 +177,27 @@ fn check_for_updates() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn parse_semver_core(version: &str) -> Option<(u64, u64, u64)> {
-    let core = version.split(['-', '+']).next()?;
+struct SemVer<'a> {
+    major: u64,
+    minor: u64,
+    patch: u64,
+    pre: Option<Vec<&'a str>>,
+}
+
+fn parse_semver(version: &str) -> Option<SemVer<'_>> {
+    let (core, suffix) = match version.find(['-', '+']) {
+        Some(index) => (&version[..index], &version[index..]),
+        None => (version, ""),
+    };
+    let pre = if let Some(rest) = suffix.strip_prefix('-') {
+        let identifiers = rest.split('+').next()?;
+        if identifiers.is_empty() || identifiers.split('.').any(str::is_empty) {
+            return None;
+        }
+        Some(identifiers.split('.').collect())
+    } else {
+        None
+    };
     let mut parts = core.split('.');
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
@@ -186,26 +205,56 @@ fn parse_semver_core(version: &str) -> Option<(u64, u64, u64)> {
     if parts.next().is_some() {
         return None;
     }
-    Some((major, minor, patch))
+    Some(SemVer {
+        major,
+        minor,
+        patch,
+        pre,
+    })
+}
+
+fn compare_semver(left: &SemVer<'_>, right: &SemVer<'_>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (left.major, left.minor, left.patch).cmp(&(right.major, right.minor, right.patch)) {
+        Ordering::Equal => match (&left.pre, &right.pre) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(left_ids), Some(right_ids)) => {
+                for (a, b) in left_ids.iter().zip(right_ids.iter()) {
+                    let ordering = match (a.parse::<u64>(), b.parse::<u64>()) {
+                        (Ok(a), Ok(b)) => a.cmp(&b),
+                        (Ok(_), Err(_)) => Ordering::Less,
+                        (Err(_), Ok(_)) => Ordering::Greater,
+                        (Err(_), Err(_)) => a.cmp(b),
+                    };
+                    if ordering != Ordering::Equal {
+                        return ordering;
+                    }
+                }
+                left_ids.len().cmp(&right_ids.len())
+            }
+        },
+        ordering => ordering,
+    }
 }
 
 fn update_message(current: &str, latest: &str) -> String {
-    match (parse_semver_core(current), parse_semver_core(latest)) {
-        (Some(cur), Some(lat)) if cur > lat => {
-            format!(
-                "ro0t {current} est plus récent que la dernière version npm publiée ({latest})."
-            )
-        }
-        (Some(cur), Some(lat)) if cur == lat && current == latest => {
-            format!("ro0t {current} est à jour.")
-        }
-        _ if latest == current => {
-            format!("ro0t {current} est à jour.")
-        }
-        _ => format!(
+    use std::cmp::Ordering;
+    let comparison = match (parse_semver(current), parse_semver(latest)) {
+        (Some(cur), Some(lat)) => Some(compare_semver(&cur, &lat)),
+        _ if latest == current => Some(Ordering::Equal),
+        _ => None,
+    };
+    match comparison {
+        Some(Ordering::Greater) => format!(
+            "ro0t {current} est plus récent que la dernière version npm publiée ({latest})."
+        ),
+        Some(Ordering::Equal) => format!("ro0t {current} est à jour."),
+        Some(Ordering::Less) | None => format!(
             "Version npm disponible : {latest} (version actuelle : {current}).\n\
              Mettez à jour avec : npm update -g ro0t-cli\n\
-             Aucune mise à jour n'a été installée automatiquement."
+             Le lanceur npm installe automatiquement les nouvelles versions au prochain démarrage."
         ),
     }
 }
@@ -1550,10 +1599,19 @@ mod tests {
 
         let available = update_message("0.1.0", "0.2.0");
         assert!(available.contains("npm update -g ro0t-cli"));
-        assert!(available.contains("Aucune mise à jour n'a été installée"));
+        assert!(available.contains("installe automatiquement"));
+        assert!(!available.contains("Version npm disponible : 0.1.0"));
 
         let newer_local = update_message("0.2.0", "0.1.0");
         assert!(newer_local.contains("plus récent"));
+
+        assert!(update_message("0.2.0", "0.2.0-rc.1").contains("plus récent"));
+        assert!(update_message("0.2.0-rc.1", "0.2.0").contains("Version npm disponible"));
+        assert!(update_message("0.2.0-rc.1", "0.2.0-rc.10").contains("Version npm disponible"));
+        assert!(update_message("0.2.0-rc.2", "0.2.0-rc.10").contains("Version npm disponible"));
+        assert!(update_message("0.2.0-alpha", "0.2.0-alpha.1").contains("Version npm disponible"));
+        assert!(update_message("0.2.0-1", "0.2.0-alpha").contains("Version npm disponible"));
+        assert!(update_message("0.2.0", "0.2.0").contains("est à jour"));
     }
 
     #[test]

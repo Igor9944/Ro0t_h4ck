@@ -156,7 +156,7 @@ jobs:
           RO0T_TEST_BINARY: target/${{ matrix.target }}/release/${{ matrix.binary }}
           RO0T_TEST_PLATFORM: ${{ runner.os == 'Windows' && 'win32' || 'linux' }}
           RO0T_TEST_ARCH: ${{ (matrix.target == 'aarch64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-gnu') && 'arm64' || 'x64' }}
-        run: node --test npm/ro0t-cli/test/installer.integration.test.js npm/ro0t-cli/test/launcher.e2e.test.js
+        run: node --test npm/ro0t-cli/test/installer.integration.test.js npm/ro0t-cli/test/launcher.e2e.test.js npm/ro0t-cli/test/auto-update.test.js
 
       - name: Package Windows binary
         if: runner.os == 'Windows'

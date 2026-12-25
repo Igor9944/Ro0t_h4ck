@@ -10,6 +10,7 @@ const { extractArchive } = require("./archive");
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 30000;
 const RELEASES_URL = "https://github.com/Igor9944/Ro0t_h4ck/releases/download";
+const VERSION_MARKER = ".ro0t-version";
 
 function validateVersion(version) {
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
@@ -17,18 +18,27 @@ function validateVersion(version) {
   }
 }
 
-async function readResponse(url, description, maxBytes = MAX_ARCHIVE_BYTES) {
+async function readResponse(
+  url,
+  description,
+  maxBytes = MAX_ARCHIVE_BYTES,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+  userAgent = "ro0t-cli-installer"
+) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let response;
     try {
       response = await fetch(url, {
-        headers: { "user-agent": "ro0t-cli-installer" },
+        headers: { "user-agent": userAgent },
         redirect: "follow",
         signal: controller.signal
       });
     } catch (error) {
+      if (error.name === "AbortError") {
+        throw new Error(`Unable to reach ${description}: timed out after ${timeoutMs} ms.`);
+      }
       throw new Error(`Unable to reach ${description}: ${error.message}`);
     }
     if (!response.ok) {
@@ -93,6 +103,75 @@ function getReleaseAsset(manifest, version, target) {
   return asset;
 }
 
+/**
+ * Install `sourcePath` as `destinationPath` without leaving a truncated binary
+ * behind. On Windows the existing binary is first moved aside, then restored
+ * if the replacement rename fails (for example because it is still running).
+ */
+async function replaceBinary(sourcePath, destinationPath, options = {}) {
+  const platform = options.platform || process.platform;
+  const directory = path.dirname(destinationPath);
+  const baseName = path.basename(destinationPath);
+  const stagedBinary = path.join(directory, `.${baseName}.${process.pid}.tmp`);
+  const backupBinary = path.join(directory, `.${baseName}.${process.pid}.bak`);
+  try {
+    await fs.copyFile(sourcePath, stagedBinary);
+    if (platform !== "win32") {
+      await fs.chmod(stagedBinary, 0o755);
+    }
+    if (platform === "win32") {
+      let existingMoved = false;
+      try {
+        await fs.rename(destinationPath, backupBinary);
+        existingMoved = true;
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          throw error;
+        }
+      }
+      try {
+        await fs.rename(stagedBinary, destinationPath);
+      } catch (error) {
+        if (existingMoved) {
+          await fs.rename(backupBinary, destinationPath).catch(() => {});
+        }
+        throw error;
+      }
+      if (existingMoved) {
+        await fs.rm(backupBinary, { force: true }).catch(() => {});
+      }
+    } else {
+      await fs.rename(stagedBinary, destinationPath);
+    }
+  } catch (error) {
+    await fs.rm(stagedBinary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function writeVersionMarker(vendorDirectory, version) {
+  validateVersion(version);
+  const markerPath = path.join(vendorDirectory, VERSION_MARKER);
+  const stagedMarker = path.join(vendorDirectory, `.${VERSION_MARKER}.${process.pid}.tmp`);
+  try {
+    await fs.writeFile(stagedMarker, `${version}\n`, { flag: "w" });
+    await fs.rename(stagedMarker, markerPath);
+  } catch (error) {
+    await fs.rm(stagedMarker, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function readVersionMarker(vendorDirectory) {
+  try {
+    const content = await fs.readFile(path.join(vendorDirectory, VERSION_MARKER), "utf8");
+    const version = content.trim();
+    return /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 async function install(options = {}) {
   const packageRoot = options.packageRoot || path.resolve(__dirname, "..");
   const packageJson = JSON.parse(await fs.readFile(path.join(packageRoot, "package.json"), "utf8"));
@@ -139,21 +218,9 @@ async function install(options = {}) {
     const vendorDirectory = path.join(packageRoot, "vendor", target.id);
     await fs.mkdir(vendorDirectory, { recursive: true });
     const binaryPath = path.join(vendorDirectory, target.binary);
-    const stagedBinary = path.join(vendorDirectory, `.${target.binary}.${process.pid}.tmp`);
-    try {
-      await fs.copyFile(extractedBinary, stagedBinary);
-      if (process.platform !== "win32") {
-        await fs.chmod(stagedBinary, 0o755);
-      }
-      if (process.platform === "win32") {
-        await fs.rm(binaryPath, { force: true });
-      }
-      await fs.rename(stagedBinary, binaryPath);
-    } catch (error) {
-      await fs.rm(stagedBinary, { force: true }).catch(() => {});
-      throw error;
-    }
+    await replaceBinary(extractedBinary, binaryPath);
     await verifyBinary(binaryPath, version);
+    await writeVersionMarker(vendorDirectory, version);
     return { binaryPath, platform: target.id, version };
   } finally {
     await fs.rm(temporaryDirectory, { recursive: true, force: true });
@@ -177,4 +244,17 @@ if (require.main === module) {
     });
 }
 
-module.exports = { extractArchive, getReleaseAsset, install, readResponse, validateVersion };
+module.exports = {
+  MAX_ARCHIVE_BYTES,
+  RELEASES_URL,
+  REQUEST_TIMEOUT_MS,
+  VERSION_MARKER,
+  extractArchive,
+  getReleaseAsset,
+  install,
+  readResponse,
+  readVersionMarker,
+  replaceBinary,
+  validateVersion,
+  writeVersionMarker
+};

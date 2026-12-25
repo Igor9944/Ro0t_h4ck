@@ -6,9 +6,9 @@ ne remplace aucune commande existante.
 
 ## État
 
-Le package est publié sur npm (`ro0t-cli`, version `0.1.5`, dist-tag `latest`)
+Le package est publié sur npm (`ro0t-cli`, version `0.1.6`, dist-tag `latest`)
 via `.github/workflows/publish-npm.yml` (trusted publishing OIDC) à partir de
-la release GitHub `v0.1.5`. Le manifeste `release-manifest.json` est injecté
+la release GitHub `v0.1.6`. Le manifeste `release-manifest.json` est injecté
 par ce workflow juste avant `npm publish` ; sans manifeste, l'installation
 refuse de télécharger un binaire non vérifié (c'est le cas de la version
 `0.1.3`, à ne pas utiliser).
@@ -33,12 +33,15 @@ L'installeur (`scripts/install.js`, lancé par `postinstall`) :
 4. vérifie le SHA-256 avant extraction ;
 5. vérifie que l'archive ne contient qu'un fichier régulier, le binaire attendu ;
 6. extrait dans un temporaire, lance `ro0t --version` et exige la bonne version ;
-7. installe atomiquement dans `vendor/<cible>/` et nettoie le temporaire.
+7. installe atomiquement dans `vendor/<cible>/` (temporaire + sauvegarde sous
+   Windows), écrit le marqueur `.ro0t-version` et nettoie le temporaire.
 
-Aucun binaire non vérifié n'est exécuté. Le lanceur (`bin/ro0t.js`) ne
-télécharge pas : il localise le binaire, transmet stdin/stdout/stderr, tous
-les arguments, le code de sortie et les signaux, et affiche une erreur explicite
-si le binaire manque ou n'est pas exécutable.
+Aucun binaire non vérifié n'est exécuté. Au lancement, le lanceur
+(`bin/ro0t.js`) vérifie le registre npm (timeout 2,5 s, échec silencieux hors
+ligne) et installe automatiquement le binaire vérifié d'une version publiée
+plus récente (voir « Mise à jour »). Il transmet ensuite stdin/stdout/stderr,
+tous les arguments, le code de sortie et les signaux, et affiche une erreur
+explicite si le binaire manque ou n'est pas exécutable.
 
 Sur Windows PowerShell, mettez les listes de ports entre guillemets :
 `ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes`. Le CLI accepte aussi
@@ -58,8 +61,18 @@ npm update -g ro0t-cli
 npm uninstall -g ro0t-cli
 ```
 
-`ro0t update` ne consulte que le registre npm et affiche la commande ; il
-n'installe jamais rien automatiquement.
+Mise à jour automatique au lancement (`scripts/auto-update.js`) : sauf pour
+`--version`, `-V`, `--help`, `-h`, le lanceur interroge
+`https://registry.npmjs.org/ro0t-cli/latest` et, si la version publiée est
+plus récente, vérifie le tarball npm (`sha512`), en lit
+`release-manifest.json`, télécharge l'archive de release correspondante,
+contrôle son SHA-256, l'extrait, exige `ro0t <version>` puis remplace le
+binaire dans `vendor/<cible>/` et écrit `.ro0t-version`. En cas d'échec, la
+version installée est conservée.
+
+Désactivation : `ro0t config --key auto_update --value false` ou
+`RO0T_NO_AUTO_UPDATE=1`. `ro0t update` reste informatif (il n'installe rien) ;
+`npm update -g ro0t-cli` resynchronise le paquet npm complet.
 
 ## Tests
 
@@ -68,8 +81,10 @@ npm test
 ```
 
 Les tests unitaires couvrent la résolution de plateformes, le SHA-256, les
-manifests, l'extraction d'une archive unique, les erreurs 404/manifeste et le
-lanceur (args/code de sortie/binaire manquant/signaux).
+manifests, l'extraction d'une archive unique, les erreurs 404/manifeste, le
+lanceur (args/code de sortie/binaire manquant/signaux) et la mise à jour
+automatique (comparaison SemVer, opt-out, registre injoignable, tarball ou
+archive corrompus, manifeste absent, remplacement du binaire).
 
 Avec un binaire natif compilé, les tests d'intégration et le E2E du lanceur
 s'exécutent réellement (serveur HTTP local, archive/manifeste temporaires) :
@@ -82,8 +97,10 @@ RO0T_TEST_PLATFORM=linux RO0T_TEST_ARCH=x64 npm test
 Sous Windows : `target\release\ro0t.exe`, `RO0T_TEST_PLATFORM=win32`,
 `RO0T_TEST_ARCH=x64`. Sans `RO0T_TEST_BINARY`, ces tests natifs sont ignorés.
 
-Pour un miroir interne ou un test manuel : `RO0T_RELEASES_URL` (le manifeste
-et les SHA-256 restent épinglés dans le paquet).
+Pour un miroir interne ou un test manuel : `RO0T_RELEASES_URL` (archive et
+manifeste restent vérifiés) et `RO0T_REGISTRY_URL` (registre npm alternatif
+pour la vérification de mise à jour). `RO0T_NO_AUTO_UPDATE=1` désactive la
+mise à jour automatique.
 
 ## Limites
 
@@ -92,6 +109,6 @@ et les SHA-256 restent épinglés dans le paquet).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et bases CVE : non implémentés.
 - macOS non distribué (`os` limité à `win32` et `linux`).
-- La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.5` ou plus récent.
+- La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.6` ou plus récent.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des
   plateformes.

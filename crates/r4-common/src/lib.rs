@@ -24,6 +24,7 @@ pub const CONFIG_KEYS: &[&str] = &[
     "ai_enabled",
     "ai_endpoint",
     "ai_model",
+    "auto_update",
 ];
 
 /// Persistent non-secret application settings stored as TOML.
@@ -43,6 +44,8 @@ pub struct AppConfig {
     pub ai_endpoint: String,
     /// Model name sent to the NVIDIA API.
     pub ai_model: String,
+    /// Whether the npm launcher may install newer releases automatically at startup.
+    pub auto_update: bool,
 }
 
 impl Default for AppConfig {
@@ -54,6 +57,7 @@ impl Default for AppConfig {
             ai_enabled: false,
             ai_endpoint: DEFAULT_AI_ENDPOINT.to_owned(),
             ai_model: DEFAULT_AI_MODEL.to_owned(),
+            auto_update: true,
         }
     }
 }
@@ -193,6 +197,7 @@ impl AppConfig {
         format!(
             "# Configuration locale Ro0t_CLI (aucune clé API n'est stockée ici)\n\
              # Utilisez la variable d'environnement NVIDIA_API_KEY pour l'intégration IA.\n\n\
+             auto_update = {}\n\n\
              [scan]\n\
              default_profile = \"{}\"\n\
              default_timeout_ms = {}\n\
@@ -201,6 +206,7 @@ impl AppConfig {
              enabled = {}\n\
              endpoint = \"{}\"\n\
              model = \"{}\"\n",
+            self.auto_update,
             escape_toml_string(&self.default_profile),
             self.default_timeout_ms,
             self.default_concurrency,
@@ -219,6 +225,7 @@ impl AppConfig {
             "ai_enabled" => Ok(self.ai_enabled.to_string()),
             "ai_endpoint" => Ok(self.ai_endpoint.clone()),
             "ai_model" => Ok(self.ai_model.clone()),
+            "auto_update" => Ok(self.auto_update.to_string()),
             other => Err(ConfigError::UnknownKey(other.to_owned())),
         }
     }
@@ -266,25 +273,23 @@ impl AppConfig {
                 self.default_concurrency = parsed;
             }
             "ai_enabled" => {
-                let parsed = match value.to_ascii_lowercase().as_str() {
-                    "true" | "1" | "oui" | "yes" => true,
-                    "false" | "0" | "non" | "no" => false,
-                    _ => {
-                        return Err(ConfigError::InvalidValue {
-                            key: key.to_owned(),
-                            reason: "booléen attendu: true ou false".to_owned(),
-                        });
-                    }
-                };
-                self.ai_enabled = parsed;
+                self.ai_enabled = parse_bool(value).ok_or_else(|| ConfigError::InvalidValue {
+                    key: key.to_owned(),
+                    reason: "booléen attendu: true ou false".to_owned(),
+                })?;
+            }
+            "auto_update" => {
+                self.auto_update = parse_bool(value).ok_or_else(|| ConfigError::InvalidValue {
+                    key: key.to_owned(),
+                    reason: "booléen attendu: true ou false".to_owned(),
+                })?;
             }
             "ai_endpoint" => {
                 if !is_safe_ai_endpoint(value) {
                     return Err(ConfigError::InvalidValue {
                         key: key.to_owned(),
-                        reason:
-                            "doit être une URL https:// (ou http://localhost / http://127.0.0.1)"
-                                .to_owned(),
+                        reason: "doit être une URL https:// (ou http://localhost / http://127.0.0.1 / http://[::1])"
+                            .to_owned(),
                     });
                 }
                 self.ai_endpoint = value.to_owned();
@@ -312,7 +317,16 @@ impl AppConfig {
             ("ai_enabled", self.ai_enabled.to_string()),
             ("ai_endpoint", self.ai_endpoint.clone()),
             ("ai_model", self.ai_model.clone()),
+            ("auto_update", self.auto_update.to_string()),
         ]
+    }
+}
+
+fn parse_bool(value: &str) -> Option<bool> {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "1" | "oui" | "yes" => Some(true),
+        "false" | "0" | "non" | "no" => Some(false),
+        _ => None,
     }
 }
 
@@ -320,10 +334,52 @@ fn is_safe_ai_endpoint(url: &str) -> bool {
     if url.is_empty() || url.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
         return false;
     }
-    url.starts_with("https://")
-        || url.starts_with("http://127.0.0.1")
-        || url.starts_with("http://localhost")
-        || url.starts_with("http://[::1]")
+    if let Some(rest) = url.strip_prefix("https://") {
+        return split_authority(rest)
+            .is_some_and(|(host, port)| !host.is_empty() && port.is_none_or(valid_port));
+    }
+    if let Some(rest) = url.strip_prefix("http://") {
+        let Some((host, port)) = split_authority(rest) else {
+            return false;
+        };
+        let host = host.to_ascii_lowercase();
+        let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]");
+        return loopback && port.is_none_or(valid_port);
+    }
+    false
+}
+
+/// Split `rest` (everything after the scheme) into its host and optional port.
+/// Returns `None` for empty authorities, userinfo (`@`), or malformed IPv6 literals.
+fn split_authority(rest: &str) -> Option<(String, Option<&str>)> {
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    if let Some(inner) = authority.strip_prefix('[') {
+        let close = inner.find(']')?;
+        let after = &inner[close + 1..];
+        let host = format!("[{}]", &inner[..close]);
+        if after.is_empty() {
+            return Some((host, None));
+        }
+        return Some((host, Some(after.strip_prefix(':')?)));
+    }
+    match authority.split_once(':') {
+        Some((host, port)) if !host.is_empty() && !port.contains(':') => {
+            Some((host.to_owned(), Some(port)))
+        }
+        Some(_) => None,
+        None => Some((authority.to_owned(), None)),
+    }
+}
+
+fn valid_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.len() <= 5
+        && port.chars().all(|ch| ch.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|value| value > 0)
 }
 
 fn strip_comment(line: &str) -> &str {
@@ -425,16 +481,57 @@ mod tests {
         assert!(config.set_value("default_timeout_ms", "0").is_err());
         assert!(config.set_value("default_concurrency", "65").is_err());
         assert!(config.set_value("default_profile", "extreme").is_err());
-        assert!(
-            config
-                .set_value("ai_endpoint", "http://example.com/v1/chat/completions")
-                .is_err()
-        );
-        assert!(
-            config
-                .set_value("ai_endpoint", "http://127.0.0.1:8080/v1/chat/completions")
-                .is_ok()
-        );
+        assert!(config.set_value("auto_update", "peut-être").is_err());
+        for unsafe_endpoint in [
+            "http://example.com/v1/chat/completions",
+            "http://127.0.0.1.evil.example/v1",
+            "http://localhost.evil.example/v1",
+            "http://localhost@evil.example/v1",
+            "http://[::1]evil.example/v1",
+            "http://127.0.0.1:notaport/v1",
+            "http://127.0.0.1:/v1",
+            "https://",
+            "https://user@example.com/v1",
+            "https://example.com:99999/v1",
+            "ftp://example.com/v1",
+        ] {
+            assert!(
+                config.set_value("ai_endpoint", unsafe_endpoint).is_err(),
+                "endpoint should be rejected: {unsafe_endpoint}"
+            );
+        }
+        for safe_endpoint in [
+            "http://127.0.0.1:8080/v1/chat/completions",
+            "http://localhost:8080/v1",
+            "http://[::1]:8080/v1",
+            "http://LOCALHOST/v1",
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+        ] {
+            assert!(
+                config.set_value("ai_endpoint", safe_endpoint).is_ok(),
+                "endpoint should be accepted: {safe_endpoint}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_update_defaults_on_and_round_trips() {
+        let mut config = AppConfig::default();
+        assert!(config.auto_update);
+        assert_eq!(config.get_value("auto_update").unwrap(), "true");
+
+        config.set_value("auto_update", "non").unwrap();
+        assert!(!config.auto_update);
+        assert_eq!(config.get_value("auto_update").unwrap(), "false");
+
+        let rendered = config.to_toml();
+        assert!(rendered.contains("auto_update = false"));
+        assert_eq!(AppConfig::parse_toml(&rendered).unwrap(), config);
+
+        let parsed = AppConfig::parse_toml("auto_update = false\n").unwrap();
+        assert!(!parsed.auto_update);
+        let parsed = AppConfig::parse_toml("auto_update = true\n").unwrap();
+        assert!(parsed.auto_update);
     }
 
     #[test]
@@ -445,6 +542,7 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.default_profile, "standard");
         assert!(!parsed.ai_enabled);
+        assert!(parsed.auto_update);
 
         let missing = std::env::temp_dir().join("ro0t-definitely-missing-config-xyz.toml");
         assert_eq!(AppConfig::load(&missing).unwrap(), AppConfig::default());

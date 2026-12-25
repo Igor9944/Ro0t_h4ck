@@ -33,7 +33,7 @@ Cette référence décrit les commandes réellement disponibles.
 | `ro0t ai --action explain --target 22` | Explication locale d'un port courant (hors ligne) |
 | `ro0t ai --action explain\|briefing --target UUID [--yes]` | Demande une synthèse/explication à l'API NVIDIA après confirmation |
 | `ro0t tui` | Ouvre le menu interactif dans un terminal |
-| `ro0t update` | Vérifie la dernière version npm sans installer automatiquement |
+| `ro0t update` | Vérifie la dernière version npm disponible (informatif ; le lanceur npm installe automatiquement une version plus récente au démarrage) |
 
 Remplacez `UUID` par le Scan ID affiché à la fin de chaque scan. Le rapport est
 créé uniquement si le chemin de sortie n'existe pas déjà.
@@ -51,8 +51,9 @@ Stockées à côté de `roothacker.db` (surcharge possible via
 - `default_timeout_ms` : `1` à `30000`
 - `default_concurrency` : `1` à `64`
 - `ai_enabled` : `true` ou `false`
-- `ai_endpoint` : URL `https://` (ou `http://localhost` / `http://127.0.0.1`)
+- `ai_endpoint` : URL `https://` (ou `http://localhost` / `http://127.0.0.1` / `http://[::1]`)
 - `ai_model` : nom du modèle (ex. `meta/llama-3.1-8b-instruct`)
+- `auto_update` : `true` (défaut) ou `false` — autorise le lanceur npm à installer automatiquement une release plus récente au démarrage (`RO0T_NO_AUTO_UPDATE=1` équivaut à `false`)
 
 ## Limites du plan de scan
 
@@ -63,6 +64,6 @@ Stockées à côté de `roothacker.db` (surcharge possible via
 - Concurrence : `1` à `64`.
 - `--yes` contourne uniquement la question interactive ; il ne contourne jamais
   les contrôles de portée du moteur.
-- `update` et les appels réseau NVIDIA requièrent `curl` accessible dans `PATH`.
+- `ro0t update` et les appels réseau NVIDIA requièrent `curl` accessible dans `PATH`. La mise à jour automatique du lanceur npm utilise `fetch` (Node.js) et `tar`, sans `curl`.
 - La découverte active LAN, les paquets bruts (SYN/ACK/FIN/NULL/Xmas), la
   capture de paquets et les bases CVE ne sont pas implémentés.

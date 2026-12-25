@@ -18,7 +18,7 @@ Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, affich
 
 Le moteur reste en Rust. Le package npm ne fournit qu'un lanceur et un installeur qui téléchargent le binaire natif de la release, vérifié par SHA-256.
 
-> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.5`). L'installation télécharge le binaire natif de la release GitHub correspondante, vérifié par SHA-256. La version `0.1.3`, publiée sans manifeste de release, ne peut pas installer de binaire : utilisez `0.1.5` ou plus récent.
+> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.6`). L'installation télécharge le binaire natif de la release GitHub correspondante, vérifié par SHA-256. Au lancement, le lanceur npm installe automatiquement le binaire vérifié d'une version plus récente si une nouvelle release est publiée (`ro0t --version` et `ro0t --help` restent hors ligne). La version `0.1.3`, publiée sans manifeste de release, ne peut pas installer de binaire : utilisez `0.1.6` ou plus récent.
 
 ### Windows — PowerShell, CMD ou Windows Terminal
 
@@ -37,12 +37,19 @@ Désinstaller :
 npm uninstall -g ro0t-cli
 ```
 
-Mettre à jour (l'installeur ne fait rien tout seul) :
+Mettre à jour :
 
 ```powershell
-ro0t update
-npm update -g ro0t-cli
+ro0t update            # indique la dernière version npm disponible
+npm update -g ro0t-cli # resynchronise aussi le paquet npm (lanceur + scripts)
 ```
+
+Le lanceur npm vérifie le registre au démarrage et installe automatiquement le
+binaire vérifié d'une version plus récente : lancer n'importe quelle commande
+`ro0t` suffit donc après la publication d'une release. Pour désactiver cette
+mise à jour automatique : `ro0t config --key auto_update --value false` ou
+`RO0T_NO_AUTO_UPDATE=1` dans l'environnement. Détails :
+[docs/INSTALLATION.md](docs/INSTALLATION.md#mise-à-jour-et-mise-à-jour-automatique).
 
 Ouvrez un nouveau terminal après l'installation si nécessaire. Si `where.exe ro0t` ne trouve rien, vérifiez `npm config get prefix` ; ne modifiez pas le PATH manuellement si l'installation globale fonctionne déjà.
 
@@ -516,7 +523,7 @@ ro0t config --key default_timeout_ms --value 1200
 # Ouvrir l'interface interactive dans le terminal
 ro0t tui
 
-# Vérifier si une nouvelle version npm est publiée
+# Vérifier si une nouvelle version npm est publiée (le lanceur npm l'installe aussi automatiquement au démarrage)
 ro0t update
 ```
 
@@ -869,6 +876,7 @@ Cette section devra être mise à jour à chaque version publiée.
 | CLI | Diagnostic, inventaire, scans/audit loopback, config, TUI, IA | Implémenté — vérifié sous Windows |
 | TUI | Menu interactif terminal (`ro0t tui`) | Implémenté — vérifié sous Windows |
 | Configuration TOML | `settings` et `config` sans secrets | Implémenté — tests round-trip et sauvegarde atomique |
+| Mise à jour | Mise à jour automatique au lancement du lanceur npm ; `ro0t update` informe | Implémenté — tests npm et E2E Windows ; CI Linux |
 | Animations | Progression réelle et spinners | Partiel (événements temps réel TCP) |
 | Interfaces et sous-réseaux | Inventaire local, sans sondes LAN | Implémenté — vérifié sous Windows |
 | Network Discovery active | Hôtes du LAN | Loopback uniquement (`--kind hosts --target <loopback>`) ; non-loopback non sondé |
@@ -976,7 +984,7 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 ### Installation npm
 
 Le paquet npm `ro0t-cli` est publié sur le registre npm (version actuelle :
-`0.1.5`, dist-tag `latest`, provenance SLSA via OIDC). Un tag GitHub `v0.1.5`
+`0.1.6`, dist-tag `latest`, provenance SLSA via OIDC). Un tag GitHub `v0.1.6`
 déclenche `.github/workflows/release.yml`, qui vérifie que les versions
 correspondent (`package.json` et les deux `Cargo.toml`), formate le code,
 lance Clippy et les tests Rust, puis construit et teste les quatre cibles
@@ -1026,9 +1034,16 @@ Cette distribution nécessite Node.js 18 ou plus récent et npm ; elle ne
 demande ni Rust, ni Cargo, ni Docker. L'installeur choisit le binaire
 correspondant à la plateforme, vérifie son SHA-256 avec le manifeste épinglé
 avant extraction, n'accepte qu'une archive contenant un seul fichier régulier,
-exécute `ro0t --version` et installe le résultat de façon atomique. Le lanceur
-ne télécharge rien et transmet args/stdout/stderr/code de sortie/signaux au
-binaire Rust.
+exécute `ro0t --version` et installe le résultat de façon atomique. Au
+lancement, le lanceur vérifie le registre npm (2,5 s maximum, échec silencieux
+hors ligne) et, si une version plus récente est publiée, télécharge le paquet
+npm, contrôle son intégrité `sha512`, lit le `release-manifest.json` qu'il
+contient, télécharge l'archive de release correspondante, vérifie son SHA-256,
+l'extrait, exige `ro0t <version>` puis remplace le binaire dans `vendor/`.
+`ro0t --version` et `ro0t --help` restent hors ligne. La mise à jour
+automatique se désactive avec `ro0t config --key auto_update --value false`
+ou `RO0T_NO_AUTO_UPDATE=1`. Le lanceur transmet args/stdout/stderr/code de
+sortie/signaux au binaire Rust.
 
 Désinstallation :
 
@@ -1036,9 +1051,10 @@ Désinstallation :
 npm uninstall -g ro0t-cli
 ```
 
-Mise à jour : `ro0t update` consulte le registre npm et affiche la commande
-recommandée sans installer ; `npm update -g ro0t-cli` met à jour le paquet et
-relance l'installeur.
+Mise à jour : le lanceur installe automatiquement une nouvelle release publiée
+au prochain lancement ; `ro0t update` consulte le registre npm et affiche la
+version disponible ; `npm update -g ro0t-cli` resynchronise le paquet npm
+complet (lanceur et scripts).
 
 Sur Windows, si `ro0t` n'est pas reconnu dans un nouveau terminal, vérifiez
 le préfixe global avec `npm config get prefix` (souvent
@@ -1051,7 +1067,7 @@ l'architecture, le modèle de vérification et le statut des plateformes dans
 Les builds et tests natifs (Rust, npm installateur/lanceur E2E) ont réussi
 dans GitHub Actions pour `windows-x64` et `linux-x64` ; `windows-arm64` et
 `linux-arm64` sont compilés en multiplateforme et empaquetés par le même
-workflow. La release GitHub `v0.1.5` et le paquet npm `ro0t-cli@0.1.5`
+workflow. La release GitHub `v0.1.6` et le paquet npm `ro0t-cli@0.1.6`
 correspondants sont publiés. macOS reste non distribué.
 
 ### Compiler depuis les sources
