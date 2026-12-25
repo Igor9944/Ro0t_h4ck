@@ -2,9 +2,9 @@ name: Rust CI
 
 on:
   push:
-    branches: [main, fix/modernize-github-actions-linux-windows]
+    branches: [main]
   pull_request:
-    branches: [main, fix/modernize-github-actions-linux-windows]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -239,7 +239,7 @@ jobs:
               const file = `ro0t-v${version}-${platform}.tar.gz`;
               const archivePath = path.join("dist", file);
               if (!fs.existsSync(archivePath)) {
-                console.error("ERROR: Missing archive for ${platform}: ${archivePath}");
+                console.error(`ERROR: Missing archive for ${platform}: ${archivePath}`);
                 failed = true;
                 continue;
               }
@@ -251,15 +251,15 @@ jobs:
               }
               const containsBinary = listing.some((entry) => entry.endsWith(`/${binary}`) || entry === binary);
               if (!containsBinary) {
-                console.error("ERROR: Archive for ${platform} does not contain ${binary}. Contents:", listing);
+                console.error(`ERROR: Archive for ${platform} does not contain ${binary}. Contents:`, listing);
                 failed = true;
                 continue;
               }
               assets.push({ platform, file, binary, sha256: digest });
-              console.log("OK: ${platform} -> ${file} (sha256=${digest})");
+              console.log(`OK: ${platform} -> ${file} (sha256=${digest})`);
             }
             if (failed || assets.length !== expected.length) {
-              console.error("ERROR: Distribution validation failed: expected ${expected.length} archives, validated ${assets.length}.");
+              console.error(`ERROR: Distribution validation failed: expected ${expected.length} archives, validated ${assets.length}.`);
               process.exit(1);
             }
             fs.writeFileSync(

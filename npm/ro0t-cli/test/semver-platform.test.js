@@ -272,8 +272,9 @@ test("package.json files list pins release-manifest.json", async () => {
 });
 
 test("npm tarball contains package/release-manifest.json", async () => {
+  const packageJson = JSON.parse(await fs.readFile(path.join(packageRoot, "package.json"), "utf8"));
   const manifestPath = path.join(packageRoot, "release-manifest.json");
-  const tarball = path.join(packageRoot, "ro0t-cli-0.1.4.tgz");
+  const tarball = path.join(packageRoot, `ro0t-cli-${packageJson.version}.tgz`);
   await fs.writeFile(manifestPath, JSON.stringify({ schemaVersion: 1, version: "0.1.0", assets: [] }));
   try {
     cp.execSync("npm pack", { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });

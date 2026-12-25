@@ -18,7 +18,7 @@ Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, affich
 
 Le moteur reste en Rust. Le package npm ne fournit qu'un lanceur et un installeur qui téléchargent le binaire natif de la release, vérifié par SHA-256.
 
-> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.3`). La version `0.1.4` qui se trouve sur le dépôt est préparée pour publication via GitHub Actions (release GitHub créée en brouillon, puis `npm publish` déclenché manuellement) ; elle n'est pas encore sur le registre. Si vous installez aujourd'hui, vous obtenez `ro0t-cli@0.1.3`. Ce document ne présente pas une version non publiée comme disponible.
+> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.5`). L'installation télécharge le binaire natif de la release GitHub correspondante, vérifié par SHA-256. La version `0.1.3`, publiée sans manifeste de release, ne peut pas installer de binaire : utilisez `0.1.5` ou plus récent.
 
 ### Windows — PowerShell, CMD ou Windows Terminal
 
@@ -880,9 +880,9 @@ Cette section devra être mise à jour à chaque version publiée.
 | SQLite | Historique et persistance des scans TCP loopback | Partiel — tests SQLite et intégration Windows |
 | Reports | Exports JSON, HTML, TXT d'observations TCP loopback | Partiel — tests de rendu et de création sans écrasement |
 | NVIDIA AI | Briefings post-scan et explications | Client implémenté (`NVIDIA_API_KEY` + consentement ; appel réseau live non testé sans clé) |
-| Linux | Compatibilité testée | Non testé (CI configurée) |
-| Windows | Compatibilité testée | Vérifié (Rust + npm + installation globale locale épinglée) |
-| macOS | Compatibilité testée | Non testé (CI configurée) |
+| Linux | Compatibilité testée | Vérifié via GitHub Actions CI (Rust + npm + archives) |
+| Windows | Compatibilité testée | Vérifié (Rust + npm + installation globale locale épinglée + CI) |
+| macOS | Compatibilité testée | Non distribué (aucun build macOS) |
 
 Le détail par fonctionnalité, les fichiers concernés, les tests et l'état
 plateforme par plateforme sont suivis dans
@@ -973,23 +973,28 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 
 ## 16. Installation et développement
 
-### Installation npm (après publication)
+### Installation npm
 
 Le paquet npm `ro0t-cli` est publié sur le registre npm (version actuelle :
-`0.1.3`). La version `0.1.4` sur le dépôt est préparée pour publication : un
-tag GitHub `v0.1.4` déclenche `.github/workflows/release.yml`, qui vérifie que
-les versions correspondent (`package.json` et les deux `Cargo.toml`), que la
-release GitHub n'est pas un brouillon, formate le code, lance Clippy et les
-tests Rust, puis construit et teste les quatre cibles natives distribuées :
+`0.1.5`). Un tag GitHub `v0.1.5` déclenche `.github/workflows/release.yml`, qui
+vérifie que les versions correspondent (`package.json` et les deux
+`Cargo.toml`), formate le code, lance Clippy et les tests Rust, puis construit
+et teste les quatre cibles natives distribuées avant de créer une release
+GitHub en brouillon :
 
 - `windows-x64` (x86_64-pc-windows-msvc)
 - `windows-arm64` (aarch64-pc-windows-msvc)
 - `linux-x64` (x86_64-unknown-linux-gnu)
 - `linux-arm64` (aarch64-unknown-linux-gnu)
 
-macOS n'est pas une cible distribuée : le workflow refuse délibérément les
-plateformes `macos-x64` et `macos-arm64`, et l'installeur npm refuse
-d'installer sur macOS avant tout téléchargement.
+La release brouillon est publiée manuellement, puis
+`.github/workflows/publish-npm.yml` vérifie la release publiée et les quatre
+sommes SHA-256 avant de publier le paquet via npm trusted publishing (OIDC,
+sans token npm stocké dans le dépôt).
+
+macOS n'est pas une cible distribuée : le workflow de release ne construit
+aucun binaire macOS et l'installeur npm refuse d'installer sur macOS avant
+tout téléchargement.
 
 Installation Windows :
 
@@ -1043,11 +1048,11 @@ l'installeur sont détaillés dans [docs/INSTALLATION.md](docs/INSTALLATION.md);
 l'architecture, le modèle de vérification et le statut des plateformes dans
 [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
-Ne pas considérer les plateformes comme supportées avant la réussite des
-builds/tests natifs et la publication de la release. Windows x64 a été
-vérifié localement (build, tests, installateur, installation globale
-PowerShell) ; les autres cibles sont configurées dans le workflow et restent
-à valider par GitHub Actions.
+Les builds et tests natifs (Rust, npm installateur/lanceur E2E) ont réussi
+dans GitHub Actions pour `windows-x64` et `linux-x64` ; `windows-arm64` et
+`linux-arm64` sont compilés en multiplateforme et empaquetés par le même
+workflow. La release GitHub `v0.1.5` et le paquet npm `ro0t-cli@0.1.5`
+correspondants sont publiés. macOS reste non distribué.
 
 ### Compiler depuis les sources
 
@@ -1129,10 +1134,10 @@ Sans `RO0T_TEST_BINARY`, les tests natifs d'installateur/lanceur sont
 ignorés ; les tests unitaires npm restent exécutés.
 
 Le workflow GitHub Actions `.github/workflows/ci.yml` exécute ces mêmes étapes
-sur Ubuntu, Windows et macOS pour les pull requests et les pushes sur `main`,
-plus les tests npm sur Ubuntu/Windows. `.github/workflows/release.yml`
-s'exécute sur un tag de version et build/teste les quatre cibles natives avant
-de créer une release brouillon.
+sur Ubuntu et Windows pour les pull requests et les pushes sur `main`, ainsi
+que les tests npm et la construction/validation des quatre archives de
+distribution. `.github/workflows/release.yml` s'exécute sur un tag de version
+et build/teste les quatre cibles natives avant de créer une release brouillon.
 
 ---
 

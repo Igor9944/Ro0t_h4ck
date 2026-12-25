@@ -6,12 +6,11 @@ ne remplace aucune commande existante.
 
 ## État
 
-Le package n'est pas encore publié et aucune release GitHub n'existe. Le
-manifeste `release-manifest.json` est injecté par le workflow de publication
-à partir de la release GitHub juste avant `npm publish`. Sans manifeste,
-l'installation refuse de télécharger un binaire non vérifié.
-
-Une fois publié :
+Le package est publié sur npm (`ro0t-cli`, version `0.1.5`). Le manifeste
+`release-manifest.json` est injecté par le workflow de publication à partir de
+la release GitHub `v0.1.5` juste avant `npm publish`. Sans manifeste,
+l'installation refuse de télécharger un binaire non vérifié (c'est le cas de
+la version `0.1.3`, à ne pas utiliser).
 
 ```sh
 npm install -g ro0t-cli
@@ -27,7 +26,7 @@ Node.js 18+ et npm sont requis. Pas de Rust, Cargo ou Docker.
 
 L'installeur (`scripts/install.js`, lancé par `postinstall`) :
 
-1. détecte l'OS/architecture (win32/linux/darwin x64/arm64) ;
+1. détecte l'OS/architecture (`win32`/`linux` x64/arm64 ; `darwin` est refusé avant tout téléchargement) ;
 2. lit le manifeste de release épinglé et sélectionne le seul asset correspondant ;
 3. télécharge l'archive depuis GitHub Releases (timeout 30 s, 100 MiB max) ;
 4. vérifie le SHA-256 avant extraction ;
@@ -91,6 +90,7 @@ et les SHA-256 restent épinglés dans le paquet).
   loopback uniquement (`127.0.0.0/8` et `::1`).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et bases CVE : non implémentés.
-- Le package n'est pas publié et aucune release GitHub n'existe à ce jour.
+- macOS non distribué (`os` limité à `win32` et `linux`).
+- La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.5` ou plus récent.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des
   plateformes.

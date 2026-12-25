@@ -1,11 +1,11 @@
 {
   "name": "ro0t-cli",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Rust-powered network scanner and security auditing CLI.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Igor9944/Ro0t_h4ck.git",
+    "url": "git+https://github.com/Igor9944/Ro0t_h4ck.git",
     "directory": "npm/ro0t-cli"
   },
   "homepage": "https://github.com/Igor9944/Ro0t_h4ck",
@@ -17,7 +17,7 @@
   },
   "os": [
     "win32",
-      "linux"
+    "linux"
   ],
   "cpu": [
     "x64",

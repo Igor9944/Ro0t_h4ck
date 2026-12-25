@@ -4,23 +4,26 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 
 | Fonctionnalité | Implémentée | Testé | Linux | Windows | macOS |
 |---|---|---|---|---|---|
-| Workspace / CLI | PARTIAL | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
-| Inventaire d'interfaces et sous-réseaux | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
-| TCP Connect loopback | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED | NOT TESTED |
-| SQLite: sessions et ports sélectionnés/observés | PARTIAL | TESTED | NOT TESTED | VERIFIED | NOT TESTED |
-| Exports de rapports JSON, HTML et TXT | PARTIAL | TESTED | NOT TESTED | VERIFIED | NOT TESTED |
-| Lanceur npm (args, stdout/stderr, code de sortie, signaux) | IMPLEMENTED | VERIFIED | NOT RUN | VERIFIED | NOT RUN |
-| Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | NOT RUN | VERIFIED (x64) | NOT RUN |
-| Installation globale npm dans un nouveau PowerShell | CONFIGURED | VERIFIED (x64, préfixe temporaire et global) | NOT TESTED | VERIFIED | NOT TESTED |
-| Builds et tests natifs de release (six cibles) | CONFIGURED | PARTIAL — Windows x64 local | NOT RUN | PARTIAL — x64 local, ARM64 non run | NOT RUN |
+| Workspace / CLI | IMPLEMENTED | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Inventaire d'interfaces et sous-réseaux | IMPLEMENTED | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Découverte d'hôtes loopback | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| TCP Connect loopback | IMPLEMENTED | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| UDP loopback (max 64 ports) | IMPLEMENTED | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Détection de services (bannières) | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Empreinte OS (heuristique locale) | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Évaluation défensive de vulnérabilités | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| SQLite: sessions et ports | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| Exports de rapports JSON, HTML et TXT | PARTIAL | VERIFIED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| TUI (menu interactif) | IMPLEMENTED | TESTED | VERIFIED (CI) | VERIFIED | NOT TESTED |
+| IA NVIDIA (client optionnel) | PARTIAL | TESTED | VERIFIED (CI, sans appel réseau) | TESTED | NOT TESTED |
+| Lanceur npm (args, stdout/stderr, code de sortie, signaux) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED | NOT DISTRIBUTED |
+| Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
+| Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
+| Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
 | Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| UDP | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| SYN/ACK/FIN/NULL/Xmas | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Détection de services | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Empreinte OS | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| Évaluation de vulnérabilités | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| TUI | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| NVIDIA | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| SYN/ACK/FIN/NULL/Xmas (paquets bruts) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Capture de paquets | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Base CVE / traceroute | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 
 `network-interface` rapporte le nom, l'index, l'adresse MAC si disponible, les
 adresses IP et les sous-réseaux déduits des masques système. Les états
@@ -32,8 +35,8 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
 
 - build release `ro0t.exe` (`x86_64-pc-windows-msvc`) ;
 - `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --workspace`
-  (36 tests, dont l'aide sans argument) ;
-- tests npm : 16 passants avec le binaire natif réel, dont installateur
+  (suite complète, dont l'aide sans argument) ;
+- tests npm : 30 tests passants avec le binaire natif réel, dont installateur
   (téléchargement, SHA-256, extraction, exécution, cas 404/manifeste
   invalide) et lanceur E2E (args, `--version`, `--help`, code de sortie,
   binaire manquant) ;
@@ -42,31 +45,35 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   : `ro0t --version`, `--help`, `doctor`, `scan` (port local ouvert), `where.exe ro0t` ;
 - désinstallation npm vérifiée.
 
-Ces vérifications utilisent un binaire et une release locaux (manifeste
-injecté, pas de publication npm). Elles valident la mécanique Windows x64, pas
-une publication publiée.
+## Statut vérifié via GitHub Actions
+
+- **CI (`.github/workflows/ci.yml`)** : verte sur `ubuntu-latest` et
+  `windows-latest` — formatage, Clippy, `cargo check`, `cargo test --workspace`,
+  tests npm, construction des quatre archives de distribution
+  (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`) et validation
+  du manifeste SHA-256.
+- **Release (`v0.1.5`, `.github/workflows/release.yml`)** : vérification des
+  versions, qualité et tests, builds des quatre cibles, tests natifs et tests
+  E2E installateur/lanceur npm réussis sur `windows-x64` et `linux-x64`, puis
+  release GitHub publiée avec les quatre archives et `release-manifest.json`.
+- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.1.5` publié via npm
+  trusted publishing (OIDC), avec `release-manifest.json` embarqué.
 
 ## Limites des autres plateformes
 
-Linux x64/arm64, Windows ARM64 et macOS x64/arm64 sont configurées dans le
-workflow de release avec des runners natifs, mais leurs builds/tests n'ont pas
-été exécutés sur cet hôte. Le workflow GitHub Actions n'a pas non plus été
-lancé depuis cette session : les statuts « CONFIGURED, NOT RUN » restent
-valables pour les runs distants.
+- **Windows ARM64 et Linux ARM64** : compilés en multiplateforme et empaquetés
+  par le workflow de release ; aucun test n'est exécuté sur ces architectures.
+- **macOS x64/arm64** : non distribué. Aucun build macOS, le package npm
+  n'autorise que `win32` et `linux`, et l'installeur refuse `darwin` avant
+  tout téléchargement.
+- La version npm `0.1.3` a été publiée sans `release-manifest.json` et ne peut
+  pas installer de binaire ; utiliser `0.1.5` ou plus récent.
 
-Aucune de ces plateformes ne doit être déclarée supportée ou publiée avant :
-build natif réussi, tests natifs, installateur/lanceur E2E, release GitHub
-contenant l'archive et le manifeste, puis publication npm si applicable.
+## Tests
 
-Les tests SQLite et rapports ont été exécutés sous Windows. Les implémentations
-utilisent des interfaces portables, mais aucun test Linux/macOS n'a été exécuté;
-la compilation seule ne sera pas considérée comme validation de ces
-plateformes.
-
-Le workflow `.github/workflows/ci.yml` configure les vérifications Rust et les
-tests npm sur Ubuntu/Windows. `.github/workflows/release.yml` ajoute des builds
-et tests natifs pour les six cibles et l'installateur/lanceur par cible.
-
-Le package npm n'est ni publié ni installé depuis une release publique. La
-première release GitHub est créée en brouillon après réussite des builds; sa
-publication et celle du package npm nécessitent des actions manuelles.
+- **Rust** : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`.
+- **npm** : `npm test --prefix npm/ro0t-cli`, et avec le binaire natif réel :
+  `RO0T_TEST_BINARY=... RO0T_TEST_PLATFORM=... RO0T_TEST_ARCH=... npm test --prefix npm/ro0t-cli`.
+- Les tests SQLite et rapports ont été exécutés sous Windows et en CI Linux ;
+  aucun test macOS n'a été exécuté.

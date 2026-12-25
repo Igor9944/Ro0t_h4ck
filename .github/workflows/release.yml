@@ -108,13 +108,6 @@ jobs:
           git fetch origin
           git checkout ${{ github.sha }}
 
-      - name: Refuse macOS targets (not yet distributed)
-        if: matrix.platform == 'macos-x64' || matrix.platform == 'macos-arm64'
-        run: |
-          echo "macOS ${{ matrix.platform }} is not yet distributed."
-          echo "Ro0t CLI is distributed for: windows-x64, windows-arm64, linux-x64, linux-arm64."
-          exit 1
-
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
 

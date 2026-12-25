@@ -4,12 +4,11 @@ Le moteur est un exécutable Rust. npm ne fait que distribuer ce binaire : il
 n'y a pas de réimplémentation Node.js, pas de Rust/Cargo ni de Docker à
 installer pour l'utilisateur.
 
-> **État actuel : le package `ro0t-cli` n'est pas encore publié et aucune
-> release GitHub n'existe encore.** Les commandes ci-dessous sont prêtes ;
-> en l'état, une installation échoue avec un message explicite (manifeste de
-> release absent) plutôt que d'installer un binaire non vérifié. Après la
-> première release et la publication npm, la procédure fonctionne telle
-> quelle.
+> **État actuel : le package `ro0t-cli` est publié sur npm (version `0.1.5`) et
+> la release GitHub `v0.1.5` contient les quatre archives et le manifeste.**
+> Les commandes ci-dessous fonctionnent telles quelles. La version `0.1.3`,
+> publiée sans manifeste de release, ne peut pas installer de binaire :
+> utilisez `0.1.5` ou plus récent.
 
 Prérequis : Node.js 18 ou plus récent et npm. Aucun Rust, Cargo ou Docker.
 
@@ -32,7 +31,7 @@ rien dans un nouveau terminal :
 
 1. vérifiez le préfixe : `npm config get prefix` ;
 2. vérifiez que le dossier est bien dans le PATH (selon votre configuration
-   d'npm/systeme) ;
+   npm ou système) ;
 3. n'éditez pas le PATH manuellement si l'installation globale fonctionne
    déjà ; ne le faites que si le dossier du préfixe est réellement absent.
 
@@ -95,28 +94,18 @@ de listes) :
 ro0t scan --target 127.0.0.1 --ports "22,80,443" --yes
 ```
 
-## macOS
+## macOS — non distribué
 
-```sh
-npm install -g ro0t-cli
-ro0t --version
-ro0t doctor
-ro0t --help
-ro0t discover
-command -v ro0t
-```
-
-```sh
-npm uninstall -g ro0t-cli
-```
-
-Sur Apple Silicon, l'installateur choisit `macos-arm64` ; sur Intel,
-`macos-x64`. Le binaire est vérifié par SHA-256 avant exécution.
+macOS (x64 et arm64) n'est pas une plateforme distribuée. Le champ `os` du
+package npm n'autorise que `win32` et `linux`, donc npm refuse l'installation
+sur macOS (`EBADPLATFORM`) avant tout téléchargement ; l'installeur
+(`scripts/install.js`) refuse également `darwin` avec un message explicite.
+Aucun binaire macOS n'est publié.
 
 ## Vérification après installation
 
 ```powershell
-ro0t --version     # affiche : ro0t 0.1.0
+ro0t --version     # affiche : ro0t 0.1.5
 ro0t --help        # Usage: ro0t <COMMAND>
 ro0t doctor        # capacités réellement implémentées/limites
 ro0t discover      # interfaces locales, sans sonde LAN
@@ -153,7 +142,7 @@ le manifeste et les SHA-256 restent épinglés dans le paquet.
 |---|---|
 | `Unsupported platform or architecture` | OS/arch non listé (ex. FreeBSD, ia32). Aucune installation. |
 | `Unable to reach release archive` / timeout | réseau, pare-feu, proxy, miroir inaccessible. Vérifier la connexion et `RO0T_RELEASES_URL` si miroir. |
-| `was not found (HTTP 404)` | tag/asset absent : release GitHub pas encore publiée ou version différente. |
+| `was not found (HTTP 404)` | tag/asset absent : release GitHub non publiée ou version différente. |
 | `SHA-256 mismatch` | téléchargement corrompu ou manifeste incohérent : relancer l'installation ; si ça persiste, signaler. |
 | `Release archive must contain only ...` | asset non conforme au format attendu : ne pas utiliser, signaler. |
 | `Downloaded binary failed its --version check` | binaire incompatible ou mauvaise version : ne pas utiliser, signaler. |
@@ -164,7 +153,7 @@ le manifeste et les SHA-256 restent épinglés dans le paquet.
 Si npm signale que les scripts d'installation ne sont pas autorisés (npm
 récent avec politique `allow-scripts`), autorisez le paquet pour cette
 installation (`npm install -g --allow-scripts=ro0t-cli ro0t-cli` selon la
-version d'npm) ou configurez la politique selon votre organisation, puis
+version de npm) ou configurez la politique selon votre organisation, puis
 réessayez. L'installeur reste la seule étape qui télécharge du code natif.
 
 ## Limites et fonctionnalités non implémentées

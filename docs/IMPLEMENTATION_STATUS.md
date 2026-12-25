@@ -1,6 +1,6 @@
 # Suivi de l'implémentation
 
-Dernière mise à jour: 2026-12-22.
+Dernière mise à jour: 2026-12-25.
 
 Les statuts suivent les critères du projet: `NOT STARTED`, `IN PROGRESS`,
 `PARTIAL`, `IMPLEMENTED`, `TESTED`, `VERIFIED`. `VERIFIED` signifie que les
@@ -9,28 +9,30 @@ une compilation seule ne suffit pas.
 
 | Fonctionnalité | Statut | Emplacement | Preuve / tests | Linux | Windows | macOS | Limites et prochaine étape |
 |---|---|---|---|---|---|---|---|
-| Workspace Rust et CLI | IMPLEMENTED | `Cargo.toml`, `apps/ro0t`, `crates/r4-cli` | `fmt`, `clippy -D warnings`, `cargo test` | NOT TESTED | VERIFIED | NOT TESTED | Valider CI Linux/macOS |
-| Inventaire d'interfaces | IMPLEMENTED | `crates/r4-platform` | Tests d'énumération et calcul subnet | NOT TESTED | VERIFIED | NOT TESTED | Passif uniquement |
-| Découverte d'hôtes loopback | PARTIAL | `crates/r4-network` | Test timeout + non-loopback `Uncertain` | NOT TESTED | VERIFIED | NOT TESTED | Sondes actives hors loopback interdites |
-| TCP Connect loopback | IMPLEMENTED | `crates/r4-network`, `crates/r4-core` | Tests listener local, classification, annulation | NOT TESTED | VERIFIED | NOT TESTED | Cibles non-loopback refusées |
+| Workspace Rust et CLI | IMPLEMENTED | `Cargo.toml`, `apps/ro0t`, `crates/r4-cli` | `fmt`, `clippy -D warnings`, `cargo test`; CI GitHub Actions | VERIFIED (CI) | VERIFIED | NOT TESTED | macOS non distribué |
+| Inventaire d'interfaces | IMPLEMENTED | `crates/r4-platform` | Tests d'énumération et calcul subnet | VERIFIED (CI) | VERIFIED | NOT TESTED | Passif uniquement |
+| Découverte d'hôtes loopback | PARTIAL | `crates/r4-network` | Test timeout + non-loopback `Uncertain` | VERIFIED (CI) | VERIFIED | NOT TESTED | Sondes actives hors loopback interdites |
+| TCP Connect loopback | IMPLEMENTED | `crates/r4-network`, `crates/r4-core` | Tests listener local, classification, annulation | VERIFIED (CI) | VERIFIED | NOT TESTED | Cibles non-loopback refusées |
 | TCP SYN/ACK/FIN/NULL/Xmas | NOT STARTED | — | Aucun moteur ni test | NOT TESTED | NOT TESTED | NOT TESTED | Pas de raw sockets ni d'évasion |
-| UDP loopback | IMPLEMENTED | `crates/r4-network` | Tests IPv4/IPv6 validation, erreurs, réponse `Open` | NOT TESTED | VERIFIED | NOT TESTED | Max 64 ports, loopback uniquement |
-| Détection de services (bannières) | PARTIAL | `crates/r4-network` | Tests assainissement ANSI, SSH passif, HTTP `Server:` | NOT TESTED | VERIFIED | NOT TESTED | Signatures de base uniquement (SSH/HTTP/FTP/SMTP/POP3/IMAP/Redis) |
-| Empreinte système | PARTIAL | `crates/r4-network` | Heuristique `cfg!(target_os)` loopback | NOT TESTED | VERIFIED | NOT TESTED | Aucune empreinte distante |
-| Évaluation de vulnérabilités | PARTIAL | `crates/r4-network` | Tests ports ouverts uniquement (`assess`/`--kind vulnerabilities`) | NOT TESTED | VERIFIED | NOT TESTED | Heuristiques locales, pas de base CVE |
-| Audit complet loopback | IMPLEMENTED | `apps/ro0t` | `scan --kind complete` (TCP persisté + services + OS + heuristiques) | NOT TESTED | VERIFIED | NOT TESTED | Loopback uniquement |
-| Configuration TOML (`settings`/`config`) | IMPLEMENTED | `crates/r4-common`, `apps/ro0t` | Tests round-trip, validation, sauvegarde atomique | NOT TESTED | VERIFIED | NOT TESTED | Aucun secret stocké dans TOML |
-| TUI interactive par menu | IMPLEMENTED | `crates/r4-tui`, `apps/ro0t` | Tests rendu, parsing choix, EOF | NOT TESTED | VERIFIED | NOT TESTED | Menu texte ; tableau de bord Ratatui non requis |
-| NVIDIA AI (client optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | NOT TESTED | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
-| SQLite / historique / `analyze` | PARTIAL | `crates/r4-storage`, `apps/ro0t` | Tests migrations, round-trip, `summarize_scan` | NOT TESTED | VERIFIED | NOT TESTED | Schéma v1 ; backup/restauration absents |
-| Rapports JSON/HTML/TXT | PARTIAL | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | NOT TESTED | VERIFIED | NOT TESTED | Limité aux observations TCP loopback |
-| Distribution/installation npm | PARTIAL | `npm/ro0t-cli`, `.github/workflows/*.yml` | Tests npm + `ro0t.js` LF + install globale épinglée locale | CONFIGURED, NOT RUN | VERIFIED (x64) | CONFIGURED, NOT RUN | Release GitHub et package npm non publiés |
+| UDP loopback | IMPLEMENTED | `crates/r4-network` | Tests IPv4/IPv6 validation, erreurs, réponse `Open` | VERIFIED (CI) | VERIFIED | NOT TESTED | Max 64 ports, loopback uniquement |
+| Détection de services (bannières) | PARTIAL | `crates/r4-network` | Tests assainissement ANSI, SSH passif, HTTP `Server:` | VERIFIED (CI) | VERIFIED | NOT TESTED | Signatures de base uniquement (SSH/HTTP/FTP/SMTP/POP3/IMAP/Redis) |
+| Empreinte système | PARTIAL | `crates/r4-network` | Heuristique `cfg!(target_os)` loopback | VERIFIED (CI) | VERIFIED | NOT TESTED | Aucune empreinte distante |
+| Évaluation de vulnérabilités | PARTIAL | `crates/r4-network` | Tests ports ouverts uniquement (`assess`/`--kind vulnerabilities`) | VERIFIED (CI) | VERIFIED | NOT TESTED | Heuristiques locales, pas de base CVE |
+| Audit complet loopback | IMPLEMENTED | `apps/ro0t` | `scan --kind complete` (TCP persisté + services + OS + heuristiques) | VERIFIED (CI) | VERIFIED | NOT TESTED | Loopback uniquement |
+| Configuration TOML (`settings`/`config`) | IMPLEMENTED | `crates/r4-common`, `apps/ro0t` | Tests round-trip, validation, sauvegarde atomique | VERIFIED (CI) | VERIFIED | NOT TESTED | Aucun secret stocké dans TOML |
+| TUI interactive par menu | IMPLEMENTED | `crates/r4-tui`, `apps/ro0t` | Tests rendu, parsing choix, EOF | VERIFIED (CI) | VERIFIED | NOT TESTED | Menu texte ; tableau de bord Ratatui non requis |
+| NVIDIA AI (client optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | VERIFIED (CI) | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
+| SQLite / historique / `analyze` | PARTIAL | `crates/r4-storage`, `apps/ro0t` | Tests migrations, round-trip, `summarize_scan` | VERIFIED (CI) | VERIFIED | NOT TESTED | Schéma v1 ; backup/restauration absents |
+| Rapports JSON/HTML/TXT | PARTIAL | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Limité aux observations TCP loopback |
+| Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.5` (4 builds, tests natifs x64, E2E npm), publication OIDC `0.1.5`, installation globale depuis npm | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
 | Traceroute / cartographie / CVE | NOT STARTED | — | Aucun moteur | NOT TESTED | NOT TESTED | NOT TESTED | Hors périmètre actuel |
 
-## Checklist avant publication npm (seule étape restante pour `npm install -g ro0t-cli`)
+## Historique de publication npm
 
-1. Committer et pousser les changements sur `main` (avec autorisation explicite).
-2. Créer et pousser le tag `v0.1.0` pour déclencher `.github/workflows/release.yml` (6 builds natifs + `release-manifest.json` en brouillon).
-3. Vérifier les 6 archives et sommes SHA-256, puis publier la release GitHub manuellement.
-4. Configurer le trusted publisher npm (OIDC) ou effectuer la publication initiale manuelle protégée par 2FA, puis lancer `.github/workflows/publish-npm.yml`.
-5. Vérifier `npm view ro0t-cli version` et `npm install -g ro0t-cli` dans un terminal propre.
+- `0.1.3` : publiée manuellement sans `release-manifest.json` ; l'installation
+  échoue (« no pinned release manifest »).
+- `0.1.5` : publiée par `.github/workflows/publish-npm.yml` (OIDC) à partir de
+  la release GitHub `v0.1.5` (4 archives + manifeste) ; `npm install -g ro0t-cli`
+  télécharge et vérifie le binaire.
+- Le tag `v0.1.4` (ancien workflow incluant des runners macOS) n'a jamais
+  donné de release ; il est remplacé par `v0.1.5`.

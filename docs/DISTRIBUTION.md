@@ -66,8 +66,8 @@ synchronisée avec `apps/ro0t/Cargo.toml` et `crates/r4-cli/Cargo.toml`.
 
 | Champ | Valeur / rôle |
 |---|---|
-| `name` | `ro0t-cli` (disponible sur npm : `npm view ro0t-cli` renvoie 404 avant publication) |
-| `version` | `0.1.4`, identique aux versions Cargo (`0.1.3` déjà publiée sur npm) |
+| `name` | `ro0t-cli` (publié sur npm : https://www.npmjs.com/package/ro0t-cli) |
+| `version` | `0.1.5`, identique aux versions Cargo (dernière version publiée sur npm) |
 | `description` | `Rust-powered network scanner and security auditing CLI.` |
 | `bin.ro0t` | `bin/ro0t.js` |
 | `os` / `cpu` | quatre cibles natives : win32/linux x64/arm64 |
@@ -163,11 +163,11 @@ Le manifeste épinglé a ce schéma :
 ```json
 {
   "schemaVersion": 1,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "assets": [
     {
       "platform": "windows-x64",
-      "file": "ro0t-v0.1.4-windows-x64.tar.gz",
+      "file": "ro0t-v0.1.5-windows-x64.tar.gz",
       "binary": "ro0t.exe",
       "sha256": "<64 caractères hexadécimaux>"
     }
@@ -196,17 +196,18 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 
 ## Statut de validation réel
 
-- **Windows x64** : binaire de release compilé ici, tests Rust et npm passants,
-  installateur testé avec une archive locale réelle, installation globale
-  vérifiée dans un nouveau processus PowerShell (`ro0t --version`,
-  `--help`, `doctor`, `scan`, `where.exe ro0t`), puis désinstallation.
-- **Linux x64/arm64, Windows ARM64** : cibles configurées
-  dans le workflow, builds/tests non exécutés sur cet hôte. Elles ne sont
-  pas déclarées supportées avant un run GitHub Actions vert et une release
-  contenant leurs archives.
-- Le workflow de release n'a pas été exécuté sur GitHub depuis cette
-  session : le statut « CONFIGURED, NOT RUN » reste valable pour les runs
-  distants.
+- **Windows x64** : tests Rust et npm passants en local et dans GitHub Actions
+  CI ; build de release, tests natifs et tests E2E installateur/lanceur
+  réussis dans le workflow de release ; installation globale réelle depuis le
+  registre npm vérifiée (`ro0t --version`, `ro0t doctor`).
+- **Linux x64** : tests Rust, npm et archives de distribution verts dans
+  GitHub Actions CI ; build de release, tests natifs et tests E2E
+  installateur/lanceur réussis dans le workflow de release.
+- **Windows ARM64 et Linux ARM64** : compilés en multiplateforme et
+  empaquetés par le workflow de release (archives et SHA-256 incluses dans la
+  release `v0.1.5` et le manifeste npm) ; pas de tests exécutés sur ces
+  architectures.
+- **macOS** : non distribué, aucun build.
 
 ## Tests
 
