@@ -20,11 +20,11 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
 | Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
 | Mise à jour automatique au lancement (lanceur npm) | IMPLEMENTED | VERIFIED | VERIFIED (tests npm CI, E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
-| Console locale — backend, API, tâches, IA, NSE (v1.0, Lots 1 à 7) | IMPLEMENTED | TESTED | NOT TESTED (CI à revalider) | VERIFIED (local) | NOT TESTED |
-| Console locale — interface React embarquée (v1.0) | IMPLEMENTED | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
-| Console — service détaché, `stop`, autostart | IMPLEMENTED | TESTED (partiel) | NOT TESTED (fichier XDG non testé) | VERIFIED (local) | NOT TESTED |
-| Console — icône tray native | PARTIAL (Windows natif ; repli sans icône ailleurs) | TESTED (unitaire, clic réel non automatisé) | NOT IMPLEMENTED (repli) | VERIFIED (local) | NOT IMPLEMENTED (repli, source préservée) |
-| CI / release — assets console embarqués | PARTIAL | TESTED | NOT TESTED (workflow non exécuté) | NOT TESTED (workflow non exécuté) | NOT DISTRIBUTED |
+| Console locale — backend, API, tâches, IA, NSE (v1.0, Lots 1 à 7) | IMPLEMENTED | VERIFIED (CI) | VERIFIED (CI Ubuntu) | VERIFIED (local + CI) | NOT TESTED |
+| Console locale — interface React embarquée (v1.0) | IMPLEMENTED | TESTED (build CI + parcours manuel) | TESTED (build CI) | VERIFIED (local + build CI) | NOT TESTED |
+| Console — service détaché, `stop`, autostart | IMPLEMENTED | TESTED (partiel) | VERIFIED (CI, fichier XDG non testé) | VERIFIED (local + CI) | NOT TESTED |
+| Console — icône tray native | PARTIAL (Windows natif ; repli sans icône ailleurs) | TESTED (unitaire CI, clic réel non automatisé) | NOT IMPLEMENTED (repli) | VERIFIED (local + CI unitaire) | NOT IMPLEMENTED (repli, source préservée) |
+| CI / release — assets console embarqués | PARTIAL | VERIFIED (CI) | VERIFIED (CI build + tests ; release non exécutée) | VERIFIED (CI build + tests ; release non exécutée) | NOT DISTRIBUTED |
 | Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
 | Découverte active du LAN (ARP/ICMP/SYN) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | Découverte d'hôtes console (`host_discovery`) | PARTIAL (sonde TCP Connect sur 22/80/443/445/3389 ; LAN privé uniquement en opt-in explicite, pas de découverte brute) | TESTED | NOT TESTED | VERIFIED (local) | NOT TESTED |
@@ -59,11 +59,12 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
 - `npm run build` dans `web/console` (TypeScript `tsc --noEmit` + Vite) puis
   compilation du binaire avec `RO0T_REQUIRE_CONSOLE=1` (assets embarqués) ;
 - `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` et
-  `cargo test --workspace` : **131 tests** réussis localement sous Windows
-  (dont 11 tests unitaires `r4-web` et 6 tests d'intégration
+  `cargo test --workspace` : **130 tests** réussis en CI Ubuntu et **131 tests**
+  sous Windows (le test tray Windows-only ne s'exécute pas sous Linux), dont 11
+  tests unitaires `r4-web` et 6 tests d'intégration
   `crates/r4-web/tests/console_api.rs` couvrant capacités, profils/groupes,
   historique/comparaison/rapports, NSE, coffre de clé IA et chat IA avec
-  fournisseur mock local) ;
+  fournisseur mock local ;
 - tests de cycle de vie : démarrage loopback et arrêt propre, refus
   `Host`/`Origin`/jeton, plan confirmé → tâche → scan/rapport, refus
   non-loopback et opt-in LAN explicite, réglages invalides, bascule de port si
@@ -104,12 +105,13 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   (`0.1.5 → 0.1.6`, marqueur installé simulé en `0.1.5`). Le mécanisme est livré
   à partir de `0.1.6` ; les installations antérieures nécessitent une dernière
   mise à jour npm manuelle.
-- **Console locale (v1.0, Lots 1 à 7)** : les workflows `ci.yml` et `release.yml`
-  installent Node.js 24, compilent `web/console` et exigent les assets
-  embarqués (`RO0T_REQUIRE_CONSOLE=1`). Les validations des Lots 1 à 7
-  (formatage, Clippy, 131 tests, build frontend) ont été exécutées localement
-  sous Windows le 2026-12-25 ; elles n'ont pas été rejouées sur GitHub Actions
-  et aucune release ni publication npm n'a été faite pour la console v1.0.
+- **Console locale (v1.0, Lots 1 à 7)** : CI GitHub Actions verte sur Ubuntu et
+  Windows le 2026-12-25 (run `51843657171`) — Node.js 24, `npm ci` et
+  `npm run build` dans `web/console`, `RO0T_REQUIRE_CONSOLE=1`, formatage,
+  Clippy, `cargo check`, `cargo test --workspace` (**130 tests Linux / 131
+  tests Windows**), tests npm et archives de distribution. `release.yml` n'a
+  pas encore été déclenché pour la console et aucune release ni publication npm
+  n'a été faite pour la console v1.0.
 
 ## Limites des autres plateformes
 
@@ -130,5 +132,6 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   vérifier l'embarquement des assets.
 - **npm** : `npm test --prefix npm/ro0t-cli`, et avec le binaire natif réel :
   `RO0T_TEST_BINARY=... RO0T_TEST_PLATFORM=... RO0T_TEST_ARCH=... npm test --prefix npm/ro0t-cli`.
-- Les tests SQLite, rapports et console ont été exécutés sous Windows et en CI
-  Linux (hors console pour la CI) ; aucun test macOS n'a été exécuté.
+- Les tests SQLite, rapports et console (dont `r4-web`, `r4-storage`, `r4-report`,
+  `r4-ai`, `r4-network`, `r4-jobs`, `r4-cli` et `apps/ro0t`) ont été exécutés
+  sous Windows et en CI Linux ; aucun test macOS n'a été exécuté.

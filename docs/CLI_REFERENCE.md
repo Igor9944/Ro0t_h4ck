@@ -1,6 +1,6 @@
 # Référence CLI
 
-Cette référence décrit la syntaxe, les options, les valeurs par défaut et les limites des commandes réellement disponibles dans Ro0t_CLI `0.1.6` publié, complété dans l'arbre de travail par la console locale v1.0 (`dashboard` en service détaché, `stop`, `autostart`). Pour les explications pas à pas, les sorties et les erreurs : [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md). Pour la vue d'ensemble : [README.md](../README.md).
+Cette référence décrit la syntaxe, les options, les valeurs par défaut et les limites des commandes réellement disponibles dans Ro0t_CLI `0.1.6` publié, complété sur la branche `main` (validée par la CI Ubuntu/Windows, non publiée dans `0.1.6`) par la console locale v1.0 (`dashboard` en service détaché, `stop`, `autostart`). Pour les explications pas à pas, les sorties et les erreurs : [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md). Pour la vue d'ensemble : [README.md](../README.md).
 
 - `ro0t` sans sous-commande affiche l'écran d'accueil `Ro0t_h4ck` (logo terminal, fonctionnalités et commandes rapides) et renvoie le code `0` ; couleurs ANSI uniquement dans un terminal interactif (`NO_COLOR` et sorties redirigées = texte brut).
 - `ro0t --help` / `-h` : aide générale ; `ro0t <commande> --help` : aide de la commande.

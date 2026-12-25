@@ -24,13 +24,13 @@
 
 Ro0t_CLI veut rendre le scan réseau accessible sans masquer les contraintes techniques : des commandes claires, des profils prêts à l'emploi, une confirmation avant chaque opération active, des résultats lisibles, un historique local et des rapports exportables.
 
-> **État actuel (`0.1.6` publié + console v1.0 dans l'arbre de travail)**
+> **État actuel (`0.1.6` publié + console v1.0 sur `main`, validée par la CI)**
 >
 > - Le paquet npm `ro0t-cli` est publié sur npm (`https://www.npmjs.com/package/ro0t-cli`) ; la release GitHub `v0.1.6` contient quatre archives natives (`windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`) et un manifeste SHA-256.
 > - **Les sondes actives CLI sont limitées au loopback** (`127.0.0.0/8` et `::1`) ; les noms DNS et les plages CIDR ne sont pas acceptés comme cible CLI. Dans la console, les cibles LAN privées ne sont autorisées que sur opt-in explicite (`allow_lan=true` + `confirm_authorized=true`, audité) ; les cibles publiques restent refusées.
 > - macOS n'est pas distribué (code source conservé). La version `0.1.3` est inutilisable (manifeste absent) : utilisez `0.1.6` ou plus récent.
 > - La mise à jour automatique du binaire au lancement existe **à partir de `0.1.6`**. Une installation `0.1.5` ou antérieure doit être mise à jour une dernière fois manuellement (`npm update -g ro0t-cli`).
-> - **Ro0t Security Console v1.0 (Lots 1 à 7)** est intégrée à l'arbre de travail (non commitée, non poussée) : `ro0t dashboard` démarre un service en arrière-plan persistant avec tray (natif Windows), 14 modules fonctionnels, 7 types de tâches, SQLite v3, historique/comparaison/rapports 7 formats, scripts NSE en bac à sable, Ro0t AI Hub (clé chiffrée côté backend, modèles dynamiques, contexte sur activation explicite) et `ro0t autostart`. Elle n'est **pas encore incluse** dans le paquet npm `0.1.6` ni dans une release publiée — voir l'[aperçu](#aperçu--ro0t-security-console-v10).
+> - **Ro0t Security Console v1.0 (Lots 1 à 7)** est intégrée à la branche `main` et validée par la CI GitHub Actions (Ubuntu et Windows, 2026-12-25) : `ro0t dashboard` démarre un service en arrière-plan persistant avec tray (natif Windows), 14 modules fonctionnels, 7 types de tâches, SQLite v3, historique/comparaison/rapports 7 formats, scripts NSE en bac à sable, Ro0t AI Hub (clé chiffrée côté backend, modèles dynamiques, contexte sur activation explicite) et `ro0t autostart`. Elle n'est **pas encore incluse** dans le paquet npm `0.1.6` ni dans une release publiée — voir l'[aperçu](#aperçu--ro0t-security-console-v10).
 
 Le guide pas à pas complet est dans **[docs/GUIDE_UTILISATION.md](docs/GUIDE_UTILISATION.md)**. La référence compacte des commandes et options est dans **[docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md)** et le guide de la console dans **[docs/CONSOLE.md](docs/CONSOLE.md)**.
 
@@ -105,7 +105,7 @@ Ro0t_CLI n'est **pas un wrapper Nmap** : il ne lance pas Nmap et ne l'exige pas.
 | Configuration locale | `settings`, `config` (`config.toml`) | Aucun secret dans le fichier ; sauvegarde par fichier temporaire |
 | IA optionnelle (CLI) | `ai --action status\|config\|explain\|briefing` | `NVIDIA_API_KEY` en variable d'environnement ; confirmation avant envoi ; nécessite `curl` pour les appels réseau |
 | Interface interactive | `ro0t tui` | Menu texte ligne par ligne, accessible dans un terminal interactif |
-| Ro0t Security Console v1.0 | `ro0t dashboard [--port 3000] [--no-open]` : service persistant, tray natif Windows, 14 modules, 7 types de tâches, SQLite v3, NSE en bac à sable, AI Hub optionnel, historique/comparaison/rapports 7 formats | Dans l'arbre de travail (non publiée dans npm/release `0.1.6`) ; écoute `127.0.0.1` uniquement, jeton par lancement, 2 tâches actives max ; LAN privé sur opt-in explicite uniquement ; parité Nmap non atteinte |
+| Ro0t Security Console v1.0 | `ro0t dashboard [--port 3000] [--no-open]` : service persistant, tray natif Windows, 14 modules, 7 types de tâches, SQLite v3, NSE en bac à sable, AI Hub optionnel, historique/comparaison/rapports 7 formats | Sur `main`, validée par la CI Ubuntu/Windows (non publiée dans npm/release `0.1.6`) ; écoute `127.0.0.1` uniquement, jeton par lancement, 2 tâches actives max ; LAN privé sur opt-in explicite uniquement ; parité Nmap non atteinte |
 | Arrêt et cycle de vie | `ro0t stop [--force]`, `ro0t autostart [enable\|disable\|status]`, tray « Quitter Ro0t », bouton « Quitter Ro0t » | `--force` requis si des tâches sont actives ; une seule instance console à la fois ; tray natif Windows uniquement (repli sans icône Linux/macOS) |
 | Distribution | npm `ro0t-cli`, quatre cibles natives, vérification SHA-256 | macOS non distribué (source conservé) ; mise à jour auto à partir de `0.1.6` ; la console v1.0 n'est pas encore publiée |
 
@@ -1022,7 +1022,7 @@ Détails d'architecture : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) et [docs/
 
 ## 12. État du projet, plateformes et feuille de route
 
-Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releases (`v0.1.6`), avec provenance SLSA via npm trusted publishing (OIDC). L'arbre de travail contient en plus **Ro0t Security Console v1.0 (Lots 1 à 7)**, non commitée, non poussée et pas encore publiée dans `0.1.6`.
+Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releases (`v0.1.6`), avec provenance SLSA via npm trusted publishing (OIDC). La branche `main` contient en plus **Ro0t Security Console v1.0 (Lots 1 à 7)**, validée par la CI Ubuntu et Windows le 2026-12-25 et pas encore publiée dans `0.1.6`.
 
 ### Plateformes
 
@@ -1045,7 +1045,7 @@ Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releas
 - configuration TOML sans secrets, TUI par menu, client IA NVIDIA optionnel ;
 - distribution npm multiplateforme vérifiée, auto-update au lancement à partir de `0.1.6`, CI et publication OIDC.
 
-**Ro0t Security Console v1.0 — Lots 1 à 7 (arbre de travail, non publiée dans `0.1.6` / release) :**
+**Ro0t Security Console v1.0 — Lots 1 à 7 (sur `main`, validée CI, non publiée dans `0.1.6` / release) :**
 
 - **Lot 1** : serveur local Axum sur `127.0.0.1`, API protégée par jeton, WebSocket, plans en deux temps, 14 modules React fonctionnels, SQLite v3 ;
 - **Lot 2** : gestionnaire de tâches `r4-jobs` étendu à 7 types (`tcp_scan`, `udp_scan`, `host_discovery`, `service_scan`, `os_scan`, `complete_scan`, `nse_scan`), 2 tâches actives max, profils/groupes de cibles, constructeur de scans, explorations hôtes/services, scripts NSE (3 intégrés + Lua personnalisé en bac à sable) ;
@@ -1054,11 +1054,11 @@ Version publiée courante : **`0.1.6`**, sur npm (`latest`) et sur GitHub Releas
 - **Lot 5** : Ro0t AI Hub — coffre chiffré XChaCha20-Poly1305, clé backend masquée/rédactionnée, catalogue dynamique, sélection auto (Nemotron 3.5 Bolt favorisée par score) + manuelle, conversations locales, activation explicite du contexte, mode hors ligne, purge ;
 - **Lot 6** : service détaché `__serve`, `ro0t dashboard`, tray natif Windows (repli sans icône Linux/macOS, source macOS conservé), `ro0t stop`, `ro0t autostart` (HKCU/XDG/LaunchAgent), instance unique, port occupé, reprise `interrupted` ;
 - **Lot 7** : documentation mise à jour (`README.md`, `docs/CONSOLE.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/SECURITY_MODEL.md`, `docs/DATABASE.md`, `docs/AUDIT_PARITE_NMAP.md`) ;
-- **Validation** : `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (131 tests, dont 6 tests d'intégration API `console_api.rs`) et `npm run build` OK localement sous Windows le 2026-12-25 ; parcours UI rejoué manuellement dans Chrome headless (15 routes, scan loopback complet en 2 étapes, jobs/historique/rapports, NSE intégré, AI Hub hors ligne) ; CI non encore rejouée, pas de test navigateur E2E automatisé, IA validée avec un fournisseur mock local, tray réel non cliqué automatiquement.
+- **Validation** : CI GitHub Actions verte sur Ubuntu et Windows le 2026-12-25 (formatage, Clippy, `cargo check`, 130 tests Linux / 131 tests Windows — le test tray Windows-only ne s'exécute pas sous Linux —, build frontend embarqué et archives) ; localement sous Windows, parcours UI rejoué manuellement dans Chrome headless (15 routes, scan loopback complet en 2 étapes, jobs/historique/rapports, NSE intégré, AI Hub hors ligne) ; pas de test navigateur E2E automatisé, IA validée avec un fournisseur mock local, tray réel non cliqué automatiquement.
 
 **Non implémenté / pistes futures :**
 
-- exécuter la CI complète (Linux + Windows) sur les Lots 1 à 7 et ajouter des tests navigateur E2E ;
+- ajouter des tests navigateur E2E automatisés de l'interface React ;
 - découverte LAN par défaut (actuellement uniquement sur opt-in explicite) et tests sur laboratoire autorisé multi-hôtes ;
 - méthodes par paquets bruts (SYN/ACK/FIN/NULL/Xmas), manipulation de paquets, évasion, capture de paquets ;
 - empreinte OS réseau distante et base de signatures étendue ;
@@ -1161,7 +1161,7 @@ cargo run -p ro0t_cli --bin ro0t -- doctor
 
 Sous PowerShell : `$env:RO0T_REQUIRE_CONSOLE = "1"` avant `cargo build -p ro0t_cli`.
 
-Au 2026-12-25, sur Windows avec les Lots 1 à 7 : `cargo fmt --all` et `cargo clippy --workspace --all-targets -- -D warnings` sont propres, `cargo test --workspace` exécute **131 tests** avec succès (dont 11 tests unitaires `r4-web` et 6 tests d'intégration dans `crates/r4-web/tests/console_api.rs` couvrant capacités, profils/groupes, historique/comparaison/rapports, NSE, coffre de clé IA et chat IA avec fournisseur mock local), et `npm run build` dans `web/console` réussit. Ces validations sont locales ; la CI ne les a pas encore rejouées.
+Au 2026-12-25, avec les Lots 1 à 7 : la CI GitHub Actions est verte sur Ubuntu et Windows (formatage, Clippy, `cargo check`, `cargo test --workspace` — **130 tests Linux / 131 tests Windows**, dont 11 tests unitaires `r4-web` et 6 tests d'intégration dans `crates/r4-web/tests/console_api.rs` —, `npm run build` dans `web/console` et archives de distribution). Le test supplémentaire sous Windows est `tray::tests::windows_tray_handle_registers_and_closes_cleanly`, spécifique à Windows. Localement sous Windows, `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` et `npm run build` réussissent également.
 
 ### Tests npm
 

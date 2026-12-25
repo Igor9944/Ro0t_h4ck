@@ -4,7 +4,7 @@
 **Commit audité :** `524af84` (branche `main`, arbre propre au début de l'audit)
 **Référence :** Cahier des charges « RO0T SECURITY CONSOLE » v1.0
 **Périmètre :** audit du dépôt `Igor9944/Ro0t_h4ck` uniquement. Aucun fichier du moteur, de l'API, du frontend, des dépendances, du paquet npm ou des workflows n'a été modifié lors de l'audit initial. Aucune release ni publication npm n'a été effectuée.
-**Mise à jour :** les Lots 1 à 7 ont ensuite été implémentés dans l'arbre de travail ; voir la section [11. Mise à jour post-implémentation](#11-mise-à-jour-post-implémentation--lots-1-à-7-2026-12-25). Les sections 1 à 10 restent la photo de l'audit initial au commit `524af84`.
+**Mise à jour :** les Lots 1 à 7 ont ensuite été implémentés sur la branche `main` (poussés et validés par la CI Ubuntu/Windows le 2026-12-25) ; voir la section [11. Mise à jour post-implémentation](#11-mise-à-jour-post-implémentation--lots-1-à-7-2026-12-25). Les sections 1 à 10 restent la photo de l'audit initial au commit `524af84`.
 
 ## 1. Méthode
 
@@ -427,15 +427,21 @@ Ce plan respecte les phases du cahier des charges et l'ordre « audit avant modi
 ## 11. Mise à jour post-implémentation — Lots 1 à 7 (2026-12-25)
 
 Cette section complète l'audit initial (qui reste la photo du commit `524af84`)
-avec l'état **réel après implémentation des Lots 1 à 7** dans l'arbre de travail.
-Aucun commit, push, tag, release ni publication npm n'a été effectué. Les
-preuves sont locales (Windows) ; la CI n'a pas encore rejoué ces lots.
+avec l'état **réel après implémentation des Lots 1 à 7** sur la branche `main`.
+Les lots sont poussés (`55082ef`, correctif de test `ff947ba`) et la CI GitHub
+Actions est verte sur Ubuntu et Windows (run `51843657171`). Aucun tag, release
+ni publication npm n'a été effectué pour ces lots ; les preuves sont locales
+(Windows) et CI (Ubuntu/Windows).
 
 ### 11.1 Preuves de validation
 
+- CI GitHub Actions (`ci.yml`, run `51843657171`) : 9 jobs verts (Quality
+  Ubuntu/Windows, npm package, quatre archives de distribution, validation des
+  archives).
 - `cargo fmt --all` : OK.
 - `cargo clippy --workspace --all-targets -- -D warnings` : 0 avertissement.
-- `cargo test --workspace` : **131 tests réussis**, dont :
+- `cargo test --workspace` : **130 tests réussis sous Linux, 131 sous Windows**
+  (le test tray Windows-only ne s'exécute pas sous Linux), dont :
   - `crates/r4-web/tests/console_api.rs` (6 tests d'intégration sur serveur
     loopback réel + fournisseur IA mock local) : capacités/interfaces/audit/
     autostart, profils et groupes de cibles, historique/comparaison/rapports
@@ -443,9 +449,13 @@ preuves sont locales (Windows) ; la CI n'a pas encore rejoué ces lots.
     rédaction, chat IA (activation explicite, isolement des secrets, purge) ;
   - 11 tests unitaires `r4-web`, tests `r4-ai`, `r4-network`, `r4-storage`,
     `r4-jobs` et CLI `apps/ro0t/tests/cli.rs`.
-- `npm run build` dans `web/console` : TypeScript + Vite OK.
+- `npm run build` dans `web/console` : TypeScript + Vite OK en CI Ubuntu/Windows
+  et localement.
+- Parcours manuel dans Chrome headless le 2026-12-25 (non automatisé) : 15 routes
+  sans erreur console, scan TCP loopback en 2 étapes, tâche, historique,
+  rapports texte/CSV/HTML, NSE intégré, AI Hub hors ligne.
 - **Non réalisé** : tests navigateur E2E automatisés, tests live NVIDIA, tests
-  sur matériel/réseau de laboratoire, exécution CI GitHub Actions.
+  sur matériel/réseau de laboratoire.
 
 ### 11.2 État mis à jour par domaine (§4)
 
@@ -505,7 +515,7 @@ restent non implémentées ou partielles. **Aucune parité Nmap n'est déclarée
 | 7 | Consultation des résultats détaillés | **Oui** | Historique, hôtes, services, détail de scan testés |
 | 8 | Export des rapports | **Oui** | 7 formats testés |
 | 9 | Comparaison de deux scans | **Oui** | Testée via API |
-| 10 | Poursuite d'un scan pendant la navigation | **Oui** | Tâches côté serveur ; navigation UI non rejouée en navigateur après changements |
+| 10 | Poursuite d'un scan pendant la navigation | **Oui** | Tâches côté serveur ; parcours manuel Chrome headless (scan loopback en 2 étapes, navigation entre modules) ; pas de test E2E automatisé |
 | 11 | Conservation des tâches après fermeture du navigateur | **Oui** | Service détaché persistant ; fermer le navigateur/terminal n'arrête rien |
 | 12 | Fonctionnement du System Tray | **Partiel** | Tray natif Windows + menu/état/confirmation testés unitairement ; clic réel non automatisé ; pas de tray natif Linux/macOS |
 | 13 | Arrêt propre de l'application | **Oui (partiel tray)** | `ro0t stop`, arrêt protégé, confirmation tray, fichiers runtime nettoyés ; validé par tests CLI/API |
@@ -514,14 +524,14 @@ restent non implémentées ou partielles. **Aucune parité Nmap n'est déclarée
 
 ### 11.5 Reste à faire avant de revendiquer davantage
 
-1. Exécuter la CI complète (Linux + Windows) sur les Lots 1 à 7.
-2. Rejouer les parcours UI dans un navigateur (ou tests E2E) et capturer les
-   preuves.
-3. Tester sur un laboratoire autorisé : multi-hôtes, découverte LAN opt-in,
+1. Ajouter des tests navigateur E2E automatisés (le parcours manuel dans Chrome
+   headless a été rejoué le 2026-12-25 ; les Lots 1 à 7 sont validés par la CI
+   Ubuntu/Windows).
+2. Tester sur un laboratoire autorisé : multi-hôtes, découverte LAN opt-in,
    services, rapports.
-4. Ajouter une icône tray native Linux/macOS si souhaité, en conservant le
+3. Ajouter une icône tray native Linux/macOS si souhaité, en conservant le
    repli headless.
-5. N'envisager raw/SYN/évasion/OS distant/NSE étendu que sur décision
+4. N'envisager raw/SYN/évasion/OS distant/NSE étendu que sur décision
    explicite, dans des environnements de test autorisés et sans revendiquer la
    parité Nmap avant preuves.
 

@@ -204,8 +204,10 @@ Le workflow `.github/workflows/release.yml` :
 Les étapes `web/console` de `ci.yml` et `release.yml` sont en place pour la
 console embarquée (intégrée à `main`) ; `0.1.6` ne contient pas encore la
 console. Les validations des Lots 1 à 7 (console v1.0) ont été exécutées
-localement le 2026-12-25 (formatage, Clippy, 131 tests, build frontend) et
-n'ont pas encore été rejouées par la CI.
+localement et par la CI GitHub Actions (Ubuntu et Windows, run `51843657171`,
+le 2026-12-25 : formatage, Clippy, 130 tests Linux / 131 tests Windows, build
+frontend et archives). `release.yml` n'a pas encore été déclenché pour la
+console.
 
 La première publication peut nécessiter une authentification npm manuelle
 protégée par 2FA pour créer le package ; ensuite, le trusted publisher OIDC

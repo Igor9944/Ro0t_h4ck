@@ -8,7 +8,8 @@ LAN privées ne sont autorisées que sur opt-in explicite (`allow_lan=true` et
 `confirm_authorized=true`).
 
 Ce document décrit le comportement réel de la console v1.0 (Lots 1 à 7,
-modifications dans l'arbre de travail, non publiées). Les 14 modules de la
+intégrée à la branche `main`, validée par la CI Ubuntu et Windows le
+2026-12-25, non publiée dans `0.1.6`). Les 14 modules de la
 spécification sont fonctionnels.
 
 - Vue d'ensemble et installation : [README.md](../README.md)
@@ -658,5 +659,6 @@ ensuite l'URL avec le jeton du terminal.
 - **CI et release** : `.github/workflows/ci.yml` et
   `.github/workflows/release.yml` installent Node.js 24, exécutent `npm ci` et
   `npm run build` dans `web/console`, puis compilent et testent avec
-  `RO0T_REQUIRE_CONSOLE=1`. Les workflows n'ont pas encore été exécutés sur les
-  Lots 1 à 7.
+  `RO0T_REQUIRE_CONSOLE=1`. `ci.yml` a été exécuté vert sur Ubuntu et Windows
+  le 2026-12-25 (run `51843657171`) pour les Lots 1 à 7 ; `release.yml` n'a
+  pas encore été déclenché pour la console.

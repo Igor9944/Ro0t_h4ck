@@ -35,9 +35,10 @@ Linux x64/ARM64 (quatre cibles ; macOS n'est pas distribué). Chaque cible x64
 valide aussi le téléchargement local, l'intégrité, l'extraction et l'exécution
 du binaire via l'installateur npm. Un échec bloque la release et empêche le
 package d'être publié. Les étapes de compilation des assets console sont en
-place dans les workflows et validées par la CI pour la Phase 1 intégrée à
-`main` ; la console v1.0 (Lots 1 à 7) n'est pas encore publiée dans `0.1.6` et
-ses validations locales n'ont pas encore été rejouées par la CI.
+place dans les workflows et validées par la CI pour les Lots 1 à 7 intégrés à
+`main` (CI verte Ubuntu et Windows le 2026-12-25, run `51843657171`) ; la
+console v1.0 n'est pas encore publiée dans `0.1.6` et `release.yml` n'a pas
+encore été déclenché avec ces lots.
 
 Après avoir commité et poussé les changements avec autorisation, créer et
 pousser le tag voulu :
