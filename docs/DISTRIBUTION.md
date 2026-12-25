@@ -67,7 +67,7 @@ synchronisée avec `apps/ro0t/Cargo.toml` et `crates/r4-cli/Cargo.toml`.
 | Champ | Valeur / rôle |
 |---|---|
 | `name` | `ro0t-cli` (publié sur npm : https://www.npmjs.com/package/ro0t-cli) |
-| `version` | `0.1.5`, identique aux versions Cargo (version de la release `v0.1.5` ; publication npm en attente du trusted publisher) |
+| `version` | `0.1.5`, identique aux versions Cargo (dernière version publiée sur npm) |
 | `description` | `Rust-powered network scanner and security auditing CLI.` |
 | `bin.ro0t` | `bin/ro0t.js` |
 | `os` / `cpu` | quatre cibles natives : win32/linux x64/arm64 |
@@ -198,9 +198,9 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
 
 - **Windows x64** : tests Rust et npm passants en local et dans GitHub Actions
   CI ; build de release, tests natifs et tests E2E installateur/lanceur
-  réussis dans le workflow de release ; installation globale vérifiée
-  localement à partir d'un paquet source avec manifeste injecté et une release
-  servie localement (`ro0t --version`, `ro0t doctor`).
+  réussis dans le workflow de release ; installation globale réelle depuis le
+  registre npm vérifiée (`npm install -g ro0t-cli`, `ro0t --version` →
+  `ro0t 0.1.5`, `ro0t doctor`).
 - **Linux x64** : tests Rust, npm et archives de distribution verts dans
   GitHub Actions CI ; build de release, tests natifs et tests E2E
   installateur/lanceur réussis dans le workflow de release.
@@ -208,11 +208,9 @@ prend le relais. Voir [RELEASING.md](RELEASING.md).
   empaquetés par le workflow de release (archives et SHA-256 incluses dans la
   release `v0.1.5` et le manifeste npm) ; pas de tests exécutés sur ces
   architectures.
-- **Publication npm** : `publish-npm.yml` a validé la release, les SHA-256,
-  les tests et le tarball `0.1.5` (qui contient bien `release-manifest.json`),
-  mais le `PUT` vers le registre échoue en `E404` tant que le trusted publisher
-  GitHub Actions n'est pas configuré sur npmjs.com pour `ro0t-cli`. Le registre
-  npm ne contient donc encore que `0.1.3` (sans manifeste, inutilisable).
+- **Publication npm** : `ro0t-cli@0.1.5` publié par `publish-npm.yml` via npm
+  trusted publishing (OIDC) avec `release-manifest.json` embarqué et
+  attestation de provenance SLSA.
 - **macOS** : non distribué, aucun build.
 
 ## Tests

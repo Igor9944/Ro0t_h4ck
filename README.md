@@ -18,7 +18,7 @@ Ro0t_CLI doit transformer ces choix en un plan d'analyse compréhensible, affich
 
 Le moteur reste en Rust. Le package npm ne fournit qu'un lanceur et un installeur qui téléchargent le binaire natif de la release, vérifié par SHA-256.
 
-> **État npm :** la release GitHub `v0.1.5` est publiée, mais le registre npm ne contient encore que `ro0t-cli@0.1.3`, inutilisable (publiée sans manifeste de release). La publication de `0.1.5` par `.github/workflows/publish-npm.yml` (OIDC) est prête ; elle échoue en `E404` tant que le trusted publisher GitHub Actions n'est pas configuré sur npmjs.com pour `ro0t-cli` (voir [docs/RELEASING.md](docs/RELEASING.md#publication-npm-avec-oidc)). Tant que `0.1.5` n'est pas publiée, `npm install -g ro0t-cli` installe la version `0.1.3` et échoue pendant `postinstall` (manifeste absent).
+> Le package `ro0t-cli` est publié sur le registre npm (version actuelle : `0.1.5`). L'installation télécharge le binaire natif de la release GitHub correspondante, vérifié par SHA-256. La version `0.1.3`, publiée sans manifeste de release, ne peut pas installer de binaire : utilisez `0.1.5` ou plus récent.
 
 ### Windows — PowerShell, CMD ou Windows Terminal
 
@@ -975,16 +975,12 @@ La parité fonctionnelle avec les principales capacités de Nmap constitue un ob
 
 ### Installation npm
 
-La release GitHub `v0.1.5` est publiée avec les quatre archives et
-`release-manifest.json`. Sur le registre npm, seule `0.1.3` est encore
-publiée (sans manifeste, donc inutilisable) : la publication de `0.1.5` par
-`.github/workflows/publish-npm.yml` attend la configuration du trusted
-publisher GitHub Actions sur npmjs.com (voir
-[docs/RELEASING.md](docs/RELEASING.md#publication-npm-avec-oidc)). Un tag
-GitHub `v0.1.5` déclenche `.github/workflows/release.yml`, qui vérifie que les
-versions correspondent (`package.json` et les deux `Cargo.toml`), formate le
-code, lance Clippy et les tests Rust, puis construit et teste les quatre
-cibles natives distribuées avant de créer une release GitHub en brouillon :
+Le paquet npm `ro0t-cli` est publié sur le registre npm (version actuelle :
+`0.1.5`, dist-tag `latest`, provenance SLSA via OIDC). Un tag GitHub `v0.1.5`
+déclenche `.github/workflows/release.yml`, qui vérifie que les versions
+correspondent (`package.json` et les deux `Cargo.toml`), formate le code,
+lance Clippy et les tests Rust, puis construit et teste les quatre cibles
+natives distribuées avant de créer une release GitHub en brouillon :
 
 - `windows-x64` (x86_64-pc-windows-msvc)
 - `windows-arm64` (aarch64-pc-windows-msvc)
@@ -1055,9 +1051,8 @@ l'architecture, le modèle de vérification et le statut des plateformes dans
 Les builds et tests natifs (Rust, npm installateur/lanceur E2E) ont réussi
 dans GitHub Actions pour `windows-x64` et `linux-x64` ; `windows-arm64` et
 `linux-arm64` sont compilés en multiplateforme et empaquetés par le même
-workflow. La release GitHub `v0.1.5` est publiée ; le paquet npm
-`ro0t-cli@0.1.5` reste à publier dès que le trusted publisher npmjs.com est
-configuré. macOS reste non distribué.
+workflow. La release GitHub `v0.1.5` et le paquet npm `ro0t-cli@0.1.5`
+correspondants sont publiés. macOS reste non distribué.
 
 ### Compiler depuis les sources
 

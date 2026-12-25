@@ -79,7 +79,8 @@ Configuration requise sur npm :
 Un `npm error code E404` / `404 Not Found - PUT https://registry.npmjs.org/ro0t-cli`
 à l'étape `npm publish` signifie que ce trusted publisher est absent ou ne
 correspond pas exactement à ces quatre valeurs (le registre renvoie 404 pour ne
-pas révéler l'existence du paquet).
+pas révéler l'existence du paquet). Après la première publication réussie, npm
+valide la configuration (le statut « Pending validation » disparaît).
 
 OIDC npm requiert un runner GitHub-hébergé, Node.js 22.14+ et npm CLI 11.5.1+;
 le workflow utilise Node.js 24. Si npm ne permet pas de configurer un trusted
