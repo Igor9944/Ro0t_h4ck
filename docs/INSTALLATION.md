@@ -4,11 +4,13 @@ Le moteur est un exécutable Rust. npm ne fait que distribuer ce binaire : il
 n'y a pas de réimplémentation Node.js, pas de Rust/Cargo ni de Docker à
 installer pour l'utilisateur.
 
-> **État actuel : le package `ro0t-cli` est publié sur npm (version `0.1.5`) et
-> la release GitHub `v0.1.5` contient les quatre archives et le manifeste.**
-> Les commandes ci-dessous fonctionnent telles quelles. La version `0.1.3`,
-> publiée sans manifeste de release, ne peut pas installer de binaire :
-> utilisez `0.1.5` ou plus récent.
+> **État actuel : la release GitHub `v0.1.5` contient les quatre archives et
+> le manifeste, mais npm ne propose encore que `ro0t-cli@0.1.3`, inutilisable
+> (publiée sans manifeste de release).** La publication de `0.1.5` est prête
+> côté workflow et attend la configuration du trusted publisher GitHub Actions
+> sur npmjs.com (voir [RELEASING.md](RELEASING.md#publication-npm-avec-oidc)).
+> Tant que `0.1.5` n'est pas publiée, `npm install -g ro0t-cli` échoue pendant
+> `postinstall` ; les commandes ci-dessous fonctionneront dès la publication.
 
 Prérequis : Node.js 18 ou plus récent et npm. Aucun Rust, Cargo ou Docker.
 

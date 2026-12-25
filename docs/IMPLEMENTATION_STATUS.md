@@ -24,15 +24,19 @@ une compilation seule ne suffit pas.
 | NVIDIA AI (client optionnel) | PARTIAL | `apps/ro0t` | Tests payload/parsing JSON, explication port locale | VERIFIED (CI) | TESTED | NOT TESTED | Appel HTTP live non testé sans `NVIDIA_API_KEY` |
 | SQLite / historique / `analyze` | PARTIAL | `crates/r4-storage`, `apps/ro0t` | Tests migrations, round-trip, `summarize_scan` | VERIFIED (CI) | VERIFIED | NOT TESTED | Schéma v1 ; backup/restauration absents |
 | Rapports JSON/HTML/TXT | PARTIAL | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Limité aux observations TCP loopback |
-| Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.5` (4 builds, tests natifs x64, E2E npm), publication OIDC `0.1.5`, installation globale depuis npm | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
+| Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.5` (4 builds, tests natifs x64, E2E npm), tarball npm `0.1.5` vérifié avec manifeste ; publication npm bloquée (trusted publisher npmjs.com non configuré) | VERIFIED (CI) | VERIFIED (local, x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; `0.1.5` pas encore sur npm ; arm64 compilés et empaquetés, sans tests sur ces architectures |
 | Traceroute / cartographie / CVE | NOT STARTED | — | Aucun moteur | NOT TESTED | NOT TESTED | NOT TESTED | Hors périmètre actuel |
 
 ## Historique de publication npm
 
 - `0.1.3` : publiée manuellement sans `release-manifest.json` ; l'installation
   échoue (« no pinned release manifest »).
-- `0.1.5` : publiée par `.github/workflows/publish-npm.yml` (OIDC) à partir de
-  la release GitHub `v0.1.5` (4 archives + manifeste) ; `npm install -g ro0t-cli`
-  télécharge et vérifie le binaire.
+- `0.1.5` : release GitHub `v0.1.5` publiée (4 archives + manifeste). Le
+  workflow `publish-npm.yml` a validé la release, les SHA-256, les tests et le
+  tarball (manifeste inclus), mais le `PUT` npm échoue en `E404` : le trusted
+  publisher GitHub Actions doit être configuré sur npmjs.com pour `ro0t-cli`
+  (repo `Igor9944/Ro0t_h4ck`, workflow `publish-npm.yml`, environnement
+  `npm-publish`). Après cette configuration, relancer le workflow publie
+  `0.1.5`.
 - Le tag `v0.1.4` (ancien workflow incluant des runners macOS) n'a jamais
   donné de release ; il est remplacé par `v0.1.5`.

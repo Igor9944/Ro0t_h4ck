@@ -6,11 +6,14 @@ ne remplace aucune commande existante.
 
 ## État
 
-Le package est publié sur npm (`ro0t-cli`, version `0.1.5`). Le manifeste
-`release-manifest.json` est injecté par le workflow de publication à partir de
-la release GitHub `v0.1.5` juste avant `npm publish`. Sans manifeste,
-l'installation refuse de télécharger un binaire non vérifié (c'est le cas de
-la version `0.1.3`, à ne pas utiliser).
+La release GitHub `v0.1.5` est publiée (quatre archives + manifeste), mais le
+registre npm ne contient encore que `ro0t-cli@0.1.3`, inutilisable (publiée
+sans `release-manifest.json`). La publication de `0.1.5` par le workflow
+`publish-npm.yml` (OIDC) échoue en `E404` tant que le trusted publisher GitHub
+Actions n'est pas configuré sur npmjs.com pour ce paquet. Le manifeste
+`release-manifest.json` est injecté par ce workflow à partir de la release
+`v0.1.5` juste avant `npm publish` ; sans manifeste, l'installation refuse de
+télécharger un binaire non vérifié.
 
 ```sh
 npm install -g ro0t-cli
@@ -91,6 +94,6 @@ et les SHA-256 restent épinglés dans le paquet).
 - Découverte active LAN, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de
   paquets et bases CVE : non implémentés.
 - macOS non distribué (`os` limité à `win32` et `linux`).
-- La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.5` ou plus récent.
+- La version `0.1.3` est inutilisable (manifeste de release absent) ; utiliser `0.1.5` ou plus récent dès sa publication sur npm.
 - Voir le dépôt pour le modèle de sécurité, les limites et le statut des
   plateformes.

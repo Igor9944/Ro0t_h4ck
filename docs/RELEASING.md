@@ -62,14 +62,24 @@ token npm n'est stocké dans le dépôt ou le workflow.
 
 Configuration requise sur npm :
 
-1. Dans les réglages du package `ro0t-cli`, ajouter un trusted publisher GitHub
-   Actions pour `Igor9944/Ro0t_h4ck`, le workflow `publish-npm.yml` et
-   l'environnement `npm-publish`.
+1. Se connecter sur npmjs.com avec le compte propriétaire du paquet
+   (`ro0t_h4ck`), puis ouvrir
+   https://www.npmjs.com/package/ro0t-cli/access → **Trusted Publisher** →
+   **GitHub Actions** et renseigner exactement :
+   - Organization or user : `Igor9944`
+   - Repository : `Ro0t_h4ck`
+   - Workflow filename : `publish-npm.yml`
+   - Environment name : `npm-publish`
 2. Autoriser `npm publish` pour ce trusted publisher.
 3. Dans les réglages GitHub, configurer l'environnement `npm-publish` avec les
    approbateurs requis et protéger les tags de release.
 4. Depuis **Actions → Publish npm package → Run workflow**, fournir la version
    sans `v`, par exemple `0.1.5`.
+
+Un `npm error code E404` / `404 Not Found - PUT https://registry.npmjs.org/ro0t-cli`
+à l'étape `npm publish` signifie que ce trusted publisher est absent ou ne
+correspond pas exactement à ces quatre valeurs (le registre renvoie 404 pour ne
+pas révéler l'existence du paquet).
 
 OIDC npm requiert un runner GitHub-hébergé, Node.js 22.14+ et npm CLI 11.5.1+;
 le workflow utilise Node.js 24. Si npm ne permet pas de configurer un trusted

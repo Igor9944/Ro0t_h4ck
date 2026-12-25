@@ -18,7 +18,7 @@ Les statuts sont basés uniquement sur les tests réellement exécutés.
 | IA NVIDIA (client optionnel) | PARTIAL | TESTED | VERIFIED (CI, sans appel réseau) | TESTED | NOT TESTED |
 | Lanceur npm (args, stdout/stderr, code de sortie, signaux) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED | NOT DISTRIBUTED |
 | Installeur npm (téléchargement, SHA-256, extraction, `--version`) | IMPLEMENTED | VERIFIED | VERIFIED (E2E release) | VERIFIED (x64) | NOT DISTRIBUTED |
-| Installation globale npm depuis le registre | IMPLEMENTED | VERIFIED | NOT TESTED | VERIFIED (x64) | NOT DISTRIBUTED |
+| Installation globale npm depuis le registre | IMPLEMENTED | NOT TESTED (0.1.5 pas encore publiée sur npm) | NOT TESTED | NOT TESTED | NOT DISTRIBUTED |
 | Builds et tests natifs de release (quatre cibles) | IMPLEMENTED | VERIFIED | x64 testé ; ARM64 compilé | x64 testé ; ARM64 compilé | NOT DISTRIBUTED |
 | Découverte active du LAN | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | SYN/ACK/FIN/NULL/Xmas (paquets bruts) | NOT IMPLEMENTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -56,8 +56,11 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   versions, qualité et tests, builds des quatre cibles, tests natifs et tests
   E2E installateur/lanceur npm réussis sur `windows-x64` et `linux-x64`, puis
   release GitHub publiée avec les quatre archives et `release-manifest.json`.
-- **Publication npm (`publish-npm.yml`)** : `ro0t-cli@0.1.5` publié via npm
-  trusted publishing (OIDC), avec `release-manifest.json` embarqué.
+- **Publication npm (`publish-npm.yml`)** : workflow vert jusqu'à l'inspection
+  du tarball (qui contient `release-manifest.json`) ; le `PUT` vers le registre
+  échoue en `E404` car le trusted publisher GitHub Actions n'est pas encore
+  configuré sur npmjs.com pour `ro0t-cli`. Le registre ne contient que `0.1.3`
+  (sans manifeste, inutilisable).
 
 ## Limites des autres plateformes
 
