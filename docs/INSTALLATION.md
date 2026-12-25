@@ -71,6 +71,12 @@ ro0t config --key auto_update --value false
 
 ou, ponctuellement, avec la variable d'environnement `RO0T_NO_AUTO_UPDATE=1`.
 
+La mise à jour automatique est active à partir de la version `0.1.6` du lanceur.
+Une installation `0.1.5` ou antérieure ne contient pas ce mécanisme : effectuez
+une dernière fois `npm update -g ro0t-cli` (ou `npm install -g ro0t-cli`) pour
+passer à `0.1.6` ; les releases publiées ensuite seront installées
+automatiquement au lancement.
+
 Commandes manuelles :
 
 ```powershell

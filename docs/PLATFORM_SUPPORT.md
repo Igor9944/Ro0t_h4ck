@@ -65,7 +65,10 @@ pas annoncés. Les sondes TCP sont techniquement implémentées uniquement pour
   attestation de provenance SLSA ; installation globale réelle depuis le
   registre vérifiée sous Windows x64 (`npm install -g ro0t-cli`,
   `ro0t --version` → `ro0t 0.1.6`, `ro0t doctor`) et mise à jour automatique
-  `0.1.5 → 0.1.6` vérifiée au lancement.
+  réelle au lancement vérifiée contre le registre npm et la release GitHub
+  (`0.1.5 → 0.1.6`, marqueur installé simulé en `0.1.5`). Le mécanisme est livré
+  à partir de `0.1.6` ; les installations antérieures nécessitent une dernière
+  mise à jour npm manuelle.
 
 ## Limites des autres plateformes
 

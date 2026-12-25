@@ -72,7 +72,9 @@ version installée est conservée.
 
 Désactivation : `ro0t config --key auto_update --value false` ou
 `RO0T_NO_AUTO_UPDATE=1`. `ro0t update` reste informatif (il n'installe rien) ;
-`npm update -g ro0t-cli` resynchronise le paquet npm complet.
+`npm update -g ro0t-cli` resynchronise le paquet npm complet. Ce mécanisme est
+livré à partir de `0.1.6` : une installation `0.1.5` ou antérieure doit d'abord
+être mise à jour une dernière fois avec `npm update -g ro0t-cli`.
 
 ## Tests
 

@@ -100,11 +100,19 @@ ro0t --version
 ro0t doctor
 ```
 
-Les utilisateurs connectés au registre npm sont mis à jour automatiquement au
-prochain lancement de `ro0t` (le lanceur installe le binaire vérifié de la
-release publiée la plus récente). `ro0t update` informe sans rien modifier et
-`npm update -g ro0t-cli` resynchronise le paquet npm complet (lanceur et
-scripts). Après publication, vérifier aussi la mise à jour automatique depuis
-une installation `0.1.5` ou antérieure : `ro0t doctor` doit afficher
-`ro0t: mise à jour automatique 0.1.5 → <version> installée.` puis
-`ro0t --version` la nouvelle version.
+À partir de la version `0.1.6`, les utilisateurs sont mis à jour
+automatiquement au prochain lancement de `ro0t` (le lanceur installe le binaire
+vérifié de la release publiée la plus récente). `ro0t update` informe sans rien
+modifier et `npm update -g ro0t-cli` resynchronise le paquet npm complet
+(lanceur et scripts). Les installations `0.1.5` ou antérieures ne contiennent
+pas ce lanceur auto-actualisable : une dernière commande
+`npm update -g ro0t-cli` (ou `npm install -g ro0t-cli`) est nécessaire pour
+passer à `0.1.6`.
+
+Après publication, vérifier la mise à jour automatique depuis une installation
+dotée du lanceur auto-actualisable : remplacer temporairement
+`vendor/<cible>/.ro0t-version` par la version précédente, lancer `ro0t doctor`
+et vérifier
+`ro0t: mise à jour automatique <ancienne> → <version> installée.` puis
+`ro0t --version` (nouvelle version) et la disparition du marqueur temporaire
+(le binaire vérifié de la version publiée est réinstallé).

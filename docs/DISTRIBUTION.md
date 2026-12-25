@@ -252,7 +252,9 @@ version).
 ## Mise à jour automatique
 
 Le lanceur npm (`scripts/auto-update.js`, appelé par `bin/ro0t.js` avant de
-démarrer le binaire) :
+démarrer le binaire) ; ce mécanisme est livré à partir de `0.1.6` (une
+installation `0.1.5` ou antérieure nécessite une dernière mise à jour
+`npm update -g ro0t-cli`) :
 
 1. ignore `--version`, `-V`, `--help`, `-h` (aucune requête réseau) ;
 2. est actif par défaut ; il est désactivé si `auto_update = false` dans

@@ -46,7 +46,9 @@ npm update -g ro0t-cli # resynchronise aussi le paquet npm (lanceur + scripts)
 
 Le lanceur npm vérifie le registre au démarrage et installe automatiquement le
 binaire vérifié d'une version plus récente : lancer n'importe quelle commande
-`ro0t` suffit donc après la publication d'une release. Pour désactiver cette
+`ro0t` suffit donc après la publication d'une release (mécanisme actif à partir
+de `0.1.6` ; pour une installation `0.1.5` ou antérieure, exécutez une dernière
+fois `npm update -g ro0t-cli`). Pour désactiver cette
 mise à jour automatique : `ro0t config --key auto_update --value false` ou
 `RO0T_NO_AUTO_UPDATE=1` dans l'environnement. Détails :
 [docs/INSTALLATION.md](docs/INSTALLATION.md#mise-à-jour-et-mise-à-jour-automatique).
@@ -1051,9 +1053,11 @@ Désinstallation :
 npm uninstall -g ro0t-cli
 ```
 
-Mise à jour : le lanceur installe automatiquement une nouvelle release publiée
-au prochain lancement ; `ro0t update` consulte le registre npm et affiche la
-version disponible ; `npm update -g ro0t-cli` resynchronise le paquet npm
+Mise à jour : à partir de la version `0.1.6`, le lanceur installe
+automatiquement une nouvelle release publiée au prochain lancement (une
+installation `0.1.5` ou antérieure exige une dernière fois
+`npm update -g ro0t-cli`) ; `ro0t update` consulte le registre npm et affiche
+la version disponible ; `npm update -g ro0t-cli` resynchronise le paquet npm
 complet (lanceur et scripts).
 
 Sur Windows, si `ro0t` n'est pas reconnu dans un nouveau terminal, vérifiez

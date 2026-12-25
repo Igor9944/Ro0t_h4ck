@@ -25,7 +25,7 @@ une compilation seule ne suffit pas.
 | SQLite / historique / `analyze` | PARTIAL | `crates/r4-storage`, `apps/ro0t` | Tests migrations, round-trip, `summarize_scan` | VERIFIED (CI) | VERIFIED | NOT TESTED | Schéma v1 ; backup/restauration absents |
 | Rapports JSON/HTML/TXT | PARTIAL | `crates/r4-report`, `apps/ro0t` | Rendu complet (dont timeout/concurrence/annulé HTML), refus d'écrasement | VERIFIED (CI) | VERIFIED | NOT TESTED | Limité aux observations TCP loopback |
 | Distribution/installation npm | IMPLEMENTED | `npm/ro0t-cli`, `.github/workflows/*.yml` | CI (4 archives + manifeste), release `v0.1.6` (4 builds, tests natifs x64, E2E npm), publication OIDC `0.1.6` avec provenance, installation globale depuis npm (`npm install -g ro0t-cli`, `ro0t --version` → `ro0t 0.1.6`) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | `0.1.3` publiée sans manifeste (inutilisable) ; arm64 compilés et empaquetés, sans tests sur ces architectures |
-| Mise à jour automatique au lancement | IMPLEMENTED | `npm/ro0t-cli/scripts/auto-update.js`, `npm/ro0t-cli/bin/ro0t.js`, `.ro0t-version` | Tests npm : SemVer, opt-out config/env, registre injoignable, tarball/archive/Manifeste invalides, remplacement réel + E2E lanceur (Windows x64 local et release Linux/Windows) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | Actif par défaut ; `--version`/`--help` hors ligne ; désactivable via `auto_update = false` ou `RO0T_NO_AUTO_UPDATE=1` |
+| Mise à jour automatique au lancement | IMPLEMENTED | `npm/ro0t-cli/scripts/auto-update.js`, `npm/ro0t-cli/bin/ro0t.js`, `.ro0t-version` | Tests npm : SemVer, opt-out config/env, registre injoignable, tarball/archive/Manifeste invalides, remplacement réel + E2E lanceur (Windows x64 local et release Linux/Windows) | VERIFIED (CI) | VERIFIED (x64) | NON DISTRIBUÉ | Actif par défaut à partir de `0.1.6` ; `--version`/`--help` hors ligne ; désactivable via `auto_update = false` ou `RO0T_NO_AUTO_UPDATE=1` ; une installation `0.1.5` ou antérieure exige une dernière mise à jour npm manuelle |
 | Traceroute / cartographie / CVE | NOT STARTED | — | Aucun moteur | NOT TESTED | NOT TESTED | NOT TESTED | Hors périmètre actuel |
 
 ## Historique de publication npm
@@ -40,6 +40,10 @@ une compilation seule ne suffit pas.
   stricte des endpoints IA loopback, comparaison SemVer avec préversions,
   clé `auto_update`, remplacement du binaire avec sauvegarde ; publiée par
   `publish-npm.yml` (OIDC) depuis la release GitHub `v0.1.6` ; installation
-  globale et mise à jour automatique `0.1.5 → 0.1.6` vérifiées sous Windows x64.
+  globale vérifiée sous Windows x64 (`ro0t --version` → `ro0t 0.1.6`) et
+  mécanisme de mise à jour automatique vérifié au lancement contre le registre
+  npm et la release GitHub réels (`0.1.5 → 0.1.6`). Le lanceur auto-actualisable
+  apparaît avec `0.1.6` : les installations `0.1.5` ou antérieures nécessitent
+  une dernière mise à jour npm manuelle.
 - Le tag `v0.1.4` (ancien workflow incluant des runners macOS) n'a jamais
   donné de release ; il est remplacé par `v0.1.5`.
