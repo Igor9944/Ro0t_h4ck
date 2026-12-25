@@ -60,16 +60,14 @@ fn enable_windows_virtual_terminal() -> bool {
 fn color_output_enabled() -> bool {
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
     let dumb_terminal = std::env::var("TERM").is_ok_and(|value| value == "dumb");
-    if no_color || dumb_terminal || !io::stdout().is_terminal() {
-        return false;
-    }
+    let enabled = !(no_color || dumb_terminal || !io::stdout().is_terminal());
     #[cfg(windows)]
     {
-        enable_windows_virtual_terminal()
+        enabled && enable_windows_virtual_terminal()
     }
     #[cfg(not(windows))]
     {
-        true
+        enabled
     }
 }
 
