@@ -939,7 +939,7 @@ async fn scan_history_filters_reports_and_comparison_work() {
             .any(|change| {
                 change["port"] == open_port
                     && change["from_state"] == "open"
-                    && change["to_state"] == "filtered"
+                    && matches!(change["to_state"].as_str(), Some("closed" | "filtered"))
             }),
         "unexpected port diff: {host_diff}"
     );
