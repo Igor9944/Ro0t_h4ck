@@ -275,13 +275,21 @@ test("npm tarball contains package/release-manifest.json", async () => {
   const packageJson = JSON.parse(await fs.readFile(path.join(packageRoot, "package.json"), "utf8"));
   const manifestPath = path.join(packageRoot, "release-manifest.json");
   const tarball = path.join(packageRoot, `ro0t-cli-${packageJson.version}.tgz`);
+  const originalManifest = await fs.readFile(manifestPath, "utf8").catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
   await fs.writeFile(manifestPath, JSON.stringify({ schemaVersion: 1, version: "0.1.0", assets: [] }));
   try {
     cp.execSync("npm pack", { cwd: packageRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const listing = cp.execSync(`tar -tzf "${path.basename(tarball)}"`, { cwd: packageRoot, encoding: "utf8" });
     assert.ok(listing.includes("package/release-manifest.json"), "tarball must contain package/release-manifest.json");
   } finally {
-    await fs.rm(manifestPath, { force: true }).catch(() => {});
+    if (originalManifest === null) {
+      await fs.rm(manifestPath, { force: true }).catch(() => {});
+    } else {
+      await fs.writeFile(manifestPath, originalManifest);
+    }
     await fs.rm(tarball, { force: true }).catch(() => {});
   }
 });
