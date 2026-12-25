@@ -1,5 +1,7 @@
 # Installation de Ro0t_CLI
 
+Le guide d'utilisation complet est dans [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md).
+
 Le moteur est un exécutable Rust. npm ne fait que distribuer ce binaire : il
 n'y a pas de réimplémentation Node.js, pas de Rust/Cargo ni de Docker à
 installer pour l'utilisateur.
@@ -61,9 +63,14 @@ d'une version plus récente au démarrage de la solution :
    `ro0t: mise à jour automatique <ancienne> → <nouvelle> installée.` est
    affiché sur la sortie d'erreur.
 
-Hors ligne ou en cas d'échec de vérification, le lanceur continue avec le
-binaire existant et affiche un avertissement si une mise à jour avait été
-détectée. Pour désactiver la mise à jour automatique :
+Hors ligne ou si la vérification échoue, le lanceur continue silencieusement
+avec le binaire existant (aucune erreur affichée). Si une version plus récente
+avait été détectée mais que son installation échoue (archive, contrôle de
+version, permissions...), il affiche
+`ro0t: mise à jour automatique vers <version> impossible (<erreur>). Version <ancienne> conservée.`
+puis lance quand même le binaire existant. Pour afficher les échecs de
+vérification : `RO0T_DEBUG_UPDATE=1`. Pour désactiver la mise à jour
+automatique :
 
 ```powershell
 ro0t config --key auto_update --value false

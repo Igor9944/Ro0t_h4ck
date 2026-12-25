@@ -1,69 +1,227 @@
 # Référence CLI
 
-Cette référence décrit les commandes réellement disponibles.
+Cette référence décrit la syntaxe, les options, les valeurs par défaut et les limites des commandes réellement disponibles dans Ro0t_CLI `0.1.6`. Pour les explications pas à pas, les sorties et les erreurs : [GUIDE_UTILISATION.md](GUIDE_UTILISATION.md). Pour la vue d'ensemble : [README.md](../README.md).
 
-| Commande | Fonction |
+- `ro0t` sans sous-commande affiche l'aide et renvoie le code `0`.
+- `ro0t --help` / `-h` : aide générale ; `ro0t <commande> --help` : aide de la commande.
+- `ro0t --version` / `-V` : version (`ro0t 0.1.6`).
+- Sous-commandes : `doctor`, `discover`, `scan`, `analyze`, `assess`, `history`, `results`, `reports`, `config`, `ai`, `settings`, `tui`, `update`, `help`.
+
+## Aperçu des commandes
+
+| Commande | Fonction | Persiste dans SQLite | Confirmation |
+|---|---|---|---|
+| `ro0t doctor` | Diagnostic plateforme, moteurs, stockage, IA | Non | Non |
+| `ro0t discover` (défaut `interfaces`) | Inventaire passif des interfaces | Non | Non |
+| `ro0t discover --kind hosts` | Adresses d'interface non loopback (passif) | Non | Non |
+| `ro0t discover --kind hosts --target <IP>` | Vérification TCP 22/80/443 loopback ; hors loopback `Uncertain` sans sonde | Non | Non |
+| `ro0t discover --kind udp --target <IP> [--ports ...]` | Sonde UDP loopback | Non | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind ports ...` | Scan TCP Connect loopback | **Oui** | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind udp --ports ...` | Scan UDP loopback | Non | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind services ...` | Bannières sur ports ouverts loopback | Non | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind os ...` | Empreinte OS locale (compilation) | Non | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind vulnerabilities ...` | Constats défensifs heuristiques | Non | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind complete ...` | Audit loopback consolidé (TCP persisté) | **TCP uniquement** | Oui / `--yes` |
+| `ro0t scan --target <IP> --kind hosts` | Disponibilité d'hôte (22/80/443 ; hors loopback `Uncertain`) | Non | Non |
+| `ro0t assess --target <IP> --yes` | Évaluation défensive loopback | Non | `--yes` obligatoire |
+| `ro0t history [--last N]` | Derniers scans TCP persistés | Lit | Non |
+| `ro0t history --compare UUID1 UUID2` | Comparaison de deux scans TCP d'un même hôte | Lit | Non |
+| `ro0t analyze --scan UUID` | Résumé d'un scan | Lit | Non |
+| `ro0t results --scan UUID` | Détail d'un scan | Lit | Non |
+| `ro0t reports --scan UUID --output CHEMIN [--format ...]` | Export JSON/texte/HTML sans écrasement | Lit | Non |
+| `ro0t config` / `ro0t config --key K [--value V]` | Lit/écrit la configuration TOML locale | Non | Non |
+| `ro0t settings` | Affiche la configuration et l'état de la clé IA (masquée) | Non | Non |
+| `ro0t ai --action status\|config\|explain\|briefing` | IA optionnelle NVIDIA | Non | Oui pour les appels réseau / `--yes` |
+| `ro0t tui` | Menu interactif en terminal | Selon action | Selon action |
+| `ro0t update` | Vérification informative de la version npm (curl) | Non | Non |
+
+Sur Windows PowerShell, mettez les listes de ports entre guillemets : `--ports "22,80,443"`.
+
+## `ro0t doctor`
+
+Aucune option. Affiche `PLATFORM`, `NETWORK CAPABILITIES`, `APPLICATION ENGINES`, `STORAGE & CONFIG`, `AI`, `SYSTEM STATUS`. Les sondes distantes, paquets bruts et capture de paquets sont `NotImplemented`.
+
+## `ro0t discover`
+
+```text
+ro0t discover [--kind <interfaces|hosts|udp>] [--target <TARGET>] [--ports <PORTS>] [--yes]
+```
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--kind <KIND>` | `interfaces` | `interfaces` (passif), `hosts` (adresses locales ou vérification loopback), `udp` (sonde UDP loopback) |
+| `--target <TARGET>` | aucun | Adresse IP ; obligatoire pour `udp`, optionnelle pour `hosts` |
+| `--ports <PORTS>` | `22,80,443,8080` | Ports UDP pour `--kind udp` |
+| `--yes` | non | Confirmation explicite pour `--kind udp` |
+
+Comportement :
+
+- `interfaces` : aucune sonde. Nom, index, loopback/interne, MAC si exposée, IP/préfixe, sous-réseau et capacité d'adresses.
+- `hosts` sans `--target` : affiche les adresses IP d'interface ni internes ni loopback avec `disponibilité : Available` (passif, aucune sonde).
+- `hosts --target <IP>` : sonde TCP Connect sur `22`, `80`, `443` (timeout fixe 800 ms) si la cible est loopback → `Available` si au moins un port répond `Open` ou `Closed`, sinon `NotObserved`. Cible hors loopback → `Uncertain`, aucune sonde. `--ports` et `--yes` ignorés.
+- `udp` : exige `--target` (`discover --kind udp nécessite --target`). Timeout fixe 800 ms, concurrence 16, 64 ports max, un datagramme d'un octet `0x00` par port ; confirmation ou `--yes`.
+
+## `ro0t scan`
+
+```text
+ro0t scan --target <TARGET> [--kind <KIND>] [--profile <PROFILE>] [--ports <PORTS>]
+          [--timeout-ms <MS>] [--concurrency <N>] [--yes]
+```
+
+`--target` obligatoire (adresse IP littérale). `--kind` : `ports` (défaut), `services`, `os`, `vulnerabilities`, `complete`, `udp`, `hosts`.
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--kind <KIND>` | `ports` | Type de scan / moteur |
+| `--profile <PROFILE>` | `config.default_profile` (`quick`) | `quick`, `standard` ou `custom` |
+| `--ports <PORTS>` | profil (ou `ASSESSMENT_PORTS` pour `vulnerabilities`) | Liste/plages `22,80,8000-8010` ; requis pour `udp` ; prioritaire sur `--profile` ; `--profile custom` exige `--ports` |
+| `--timeout-ms <MS>` | `config.default_timeout_ms` (`800`) | `1..30000` |
+| `--concurrency <N>` | `config.default_concurrency` (`16`) | `1..64` |
+| `--yes` | non | Confirmation non interactive |
+
+Profils :
+
+- `quick` : `22, 80, 443, 3000, 5000, 8000, 8080, 8443`
+- `standard` : `21, 22, 23, 25, 53, 80, 110, 139, 143, 443, 445, 3306, 3389, 5432, 5900, 6379, 8000, 8080, 8443, 9000`
+- `custom` : uniquement via `--ports`
+
+Liste fixe d'évaluation (`ASSESSMENT_PORTS`, utilisée par `assess` et défaut de `scan --kind vulnerabilities`) : `21, 22, 23, 25, 53, 80, 110, 135, 139, 443, 445, 3306, 5432, 6379`.
+
+Comportement par `--kind` :
+
+- `ports` : validation moteur (loopback, bornes), plan, confirmation (`--yes` ou `Confirmer ce plan local? [o/N]`), scan TCP Connect, événements, résumé `Scan ID`/durée, **persistance SQLite**. Ctrl+C annule, conserve les observations reçues et n'invente pas de `Closed`.
+- `services` : contrôle loopback, plan/confirmation, TCP Connect des ports choisis, bannières assainies (128 caractères max, sondes HTTP HEAD ou `\r\n`, timeouts 800/400 ms) et signatures SSH/HTTP/FTP/SMTP/POP3/IMAP/Redis. Non persisté.
+- `os` : contrôle loopback, confirmation (`--yes` ou `Confirmer ? [o/N]`), heuristique locale de plateforme (confiance 90 %, 10 % si inconnue). Aucune sonde réseau ; options de ports/timeout ignorées ; non persisté.
+- `vulnerabilities` : contrôle loopback, confirmation, TCP Connect des ports fournis ou `ASSESSMENT_PORTS`, constats pour les ports ouverts parmi `21, 22, 23, 80, 445, 3306, 5432, 6379` (IDs `ROOT-*`), remédiation affichée. Non persisté.
+- `complete` : contrôle loopback, interfaces, scan TCP persistant (confirmation), services sur ports ouverts, OS local, constats défensifs. Seule la partie TCP est persistée.
+- `udp` : `--ports` requis (`--ports requis pour --kind udp`), profil ignoré, 64 ports max, confirmation, un datagramme d'un octet par port ; états `Open`, `Closed`, `TimedOut`, `OpenOrFiltered`. Non persisté.
+- `hosts` : vérification de disponibilité avec le timeout configuré/fourni (défaut 800 ms) ; loopback sondé sur 22/80/443 ; hors loopback `Uncertain` sans sonde. Pas de confirmation, pas de persistance ; `--ports`, `--profile`, `--concurrency`, `--yes` ignorés.
+
+## `ro0t assess`
+
+```text
+ro0t assess --target <TARGET> --yes
+```
+
+`--yes` est obligatoire en CLI (`assess nécessite --yes pour confirmer l'évaluation défensive`). Cible loopback uniquement. Enchaîne : interfaces locales, disponibilité hôte (22/80/443, 800 ms), TCP Connect de `ASSESSMENT_PORTS` (timeout 800 ms, concurrence 14), détection de services sur ports ouverts, empreinte OS locale, constats défensifs heuristiques. Non persisté.
+
+## `ro0t history`, `analyze`, `results`
+
+```text
+ro0t history [--last <N>]
+ro0t history --compare <SCAN_UUID_1> <SCAN_UUID_2>
+ro0t analyze --scan <SCAN_UUID>
+ro0t results --scan <SCAN_UUID>
+```
+
+- `--last <N>` : défaut `10`, bornes `1..1000` (`--last doit être compris entre 1 et 1000`). `--compare` exige exactement deux UUID, même cible (`les deux scans doivent cibler la même adresse loopback`), et affiche chaque port de l'union des sélections sous la forme `ancien -> récent`, avec `Non observé` ou `Non sélectionné` au lieu de supposer `Closed`.
+- `analyze` : état, durée, ports sélectionnés/observés, `Ouverts`, `Fermés`, `Expirés` (`TimedOut`), `Inconnus` (`Unknown`), `Non observés` (si > 0), liste des ports ouverts.
+- `results` : identifiant, cible, profil, état, durée, nombre de ports sélectionnés, sélection, observations `cible:port État (ms)`.
+- UUID inconnu : `scan <uuid> not found in <chemin>`.
+
+## `ro0t reports`
+
+```text
+ro0t reports --scan <SCAN> [--format <text|json|html>] --output <OUTPUT>
+```
+
+| Option | Défaut | Description |
+|---|---|---|
+| `--scan <SCAN>` | obligatoire | UUID d'un scan TCP persisté |
+| `--format <FORMAT>` | `text` | `text`, `json`, `html` |
+| `--output <OUTPUT>` | obligatoire | Chemin de sortie ; doit ne pas exister |
+
+Crée les répertoires parents, refuse d'écraser un fichier existant, échappe les champs HTML, affiche `Rapport créé : <chemin>`. Contient uniquement les observations TCP persistées. La TUI accepte aussi l'alias `txt`.
+
+## `ro0t config` et `ro0t settings`
+
+```text
+ro0t config
+ro0t config --key <KEY>
+ro0t config --key <KEY> --value <VALUE>
+ro0t settings
+```
+
+| Clé | Défaut | Validation |
+|---|---|---|
+| `default_profile` | `quick` | `quick` ou `standard` |
+| `default_timeout_ms` | `800` | entier `1..30000` |
+| `default_concurrency` | `16` | entier `1..64` |
+| `ai_enabled` | `false` | booléen (`true`/`false`, `1`/`0`, `oui`/`non`, `yes`/`no`) |
+| `ai_endpoint` | `https://integrate.api.nvidia.com/v1/chat/completions` | `https://...` avec hôte non vide, port valide optionnel, sans userinfo ni espace/contrôle ; ou `http://` uniquement pour `localhost`, `127.0.0.1`, `[::1]` (port valide optionnel) |
+| `ai_model` | `meta/llama-3.1-8b-instruct` | non vide, 128 caractères max, sans caractère de contrôle |
+| `auto_update` | `true` | booléen (lu par le lanceur npm) |
+
+- `config` sans option liste les clés/valeurs ; `--key` seul imprime la valeur ; `--key --value` valide, enregistre et affiche `Enregistré : <clé> = <valeur>`. `--value` sans `--key` : `--value nécessite --key`. Clé inconnue : `clé de configuration inconnue: <clé> (clés valides: default_profile, default_timeout_ms, default_concurrency, ai_enabled, ai_endpoint, ai_model, auto_update)`.
+- `settings` affiche le chemin, les 7 clés et `NVIDIA_API_KEY = définie (masquée)` ou `non définie`.
+- Aucune clé API n'est stockée dans `config.toml`.
+
+## `ro0t ai`
+
+```text
+ro0t ai --action <briefing|explain|status|config> [--target <TARGET>] [--yes]
+```
+
+| Action | `--target` | Réseau | Notes |
+|---|---|---|---|
+| `status` | ignoré | Non | Activée oui/non, endpoint, modèle, clé définie/masquée |
+| `config` | ignoré | Non | Affiche les instructions sécurisées (`NVIDIA_API_KEY` + `config`) |
+| `explain` | port `1..65535` | Non | Dictionnaire local hors ligne, sans clé ni activation |
+| `explain` | UUID de scan | Oui (curl) | Explique un scan ; prompt affiché ; confirmation ou `--yes` |
+| `briefing` | UUID de scan (obligatoire) | Oui (curl) | Briefing défensif ; prompt affiché ; confirmation ou `--yes` |
+
+Appels réseau : exigent `ai_enabled = true`, `NVIDIA_API_KEY` non vide et sans caractères interdits (`"`, `\`, contrôle), `curl` dans le PATH, puis affichent le prompt complet avant `Confirmer ? [o/N]` (ou `--yes`). La clé est transmise à `curl` via stdin (`--config -`). Timeout `curl` : 30 s. Erreurs : `l'intégration IA est désactivée ; activez-la avec : ro0t config --key ai_enabled --value true`, `variable d'environnement NVIDIA_API_KEY absente`, `l'appel IA nécessite curl, introuvable dans PATH`, `impossible de joindre l'API NVIDIA: <stderr>`, `l'API NVIDIA a répondu avec le code HTTP <code>`, `réponse JSON invalide de l'API NVIDIA`, `réponse NVIDIA sans contenu exploitable`.
+
+## `ro0t tui`
+
+Aucune option ; exige un terminal interactif (`l'interface TUI nécessite un terminal interactif`). Menu texte ligne par ligne :
+
+| Choix | Action |
 |---|---|
-| `ro0t`, `ro0t --help`, `ro0t --version` | Aide et version |
-| `ro0t doctor` | Capacités et limites détectées |
-| `ro0t discover` | Inventaire local des interfaces et sous-réseaux (passif) |
-| `ro0t discover --kind hosts --target 127.0.0.1` | Vérification TCP Connect loopback (`22, 80, 443`) ; non-loopback signalé `Uncertain` sans sonde |
-| `ro0t discover --kind udp --target 127.0.0.1 --ports "53,123" --yes` | Sondes UDP loopback (confirmation requise ou `--yes`) |
-| `ro0t scan --target 127.0.0.1 --kind ports` | Profil TCP loopback (défaut issu de `config.toml`) |
-| `ro0t scan --target ::1 --kind ports --profile standard --yes` | Profil Standard loopback confirmé par option |
-| `ro0t scan --target 127.0.0.1 --kind ports --ports "22,80,8000-8010"` | Ports TCP personnalisés |
-| `ro0t scan --target 127.0.0.1 --kind udp --ports "53,123" --yes` | Ports UDP loopback (max 64 ports) |
-| `ro0t scan --target 127.0.0.1 --kind services --ports "22,80" --yes` | Détection de bannières assainies sur ports ouverts loopback |
-| `ro0t scan --target 127.0.0.1 --kind os --yes` | Heuristique OS locale (plateforme de compilation) |
-| `ro0t scan --target 127.0.0.1 --kind vulnerabilities --yes` | Constats défensifs heuristiques sur ports ouverts loopback |
-| `ro0t scan --target 127.0.0.1 --kind complete --yes` | Audit complet loopback (interfaces, TCP persisté, bannières, OS local, heuristiques) |
-| `ro0t scan --target 127.0.0.1 --kind hosts` | Disponibilité d'hôte (loopback sondé ; hors loopback = `Uncertain`) |
-| `ro0t assess --target 127.0.0.1 --yes` | Évaluation défensive heuristique loopback (`--yes` requis) |
-| `ro0t history` | Affiche les 10 derniers scans persistés |
-| `ro0t history --last 25` | Affiche au plus 25 scans (maximum 1000) |
-| `ro0t history --compare UUID_1 UUID_2` | Compare les résultats du même hôte loopback |
-| `ro0t analyze --scan UUID` | Résume un scan persisté (répartition par statut et ports ouverts) |
-| `ro0t results --scan UUID` | Affiche le détail d'un scan stocké |
-| `ro0t reports --scan UUID --format json\|html\|text --output fichier` | Exporte sans écraser |
-| `ro0t settings` | Affiche `config.toml` et l'état de `NVIDIA_API_KEY` (masquée) |
-| `ro0t config` | Liste toutes les clés de configuration valides |
-| `ro0t config --key CLE [--value VALEUR]` | Lit ou met à jour une clé de configuration (sauvegarde atomique) |
-| `ro0t ai --action status` | Statut de l'intégration NVIDIA (sans exposer la clé) |
-| `ro0t ai --action config` | Instructions de configuration sécurisée (`NVIDIA_API_KEY`) |
-| `ro0t ai --action explain --target 22` | Explication locale d'un port courant (hors ligne) |
-| `ro0t ai --action explain\|briefing --target UUID [--yes]` | Demande une synthèse/explication à l'API NVIDIA après confirmation |
-| `ro0t tui` | Ouvre le menu interactif dans un terminal |
-| `ro0t update` | Vérifie la dernière version npm disponible (informatif ; le lanceur npm installe automatiquement une version plus récente au démarrage) |
+| `1` | Interfaces locales (passif) |
+| `2` | Scan TCP loopback (cible défaut `127.0.0.1`, ports vides = profil config, confirmation, persistance) |
+| `3` | Scan UDP loopback (cible défaut `127.0.0.1`, ports obligatoires, confirmation) |
+| `4` | Évaluation défensive loopback (`assess`, confirmation) |
+| `5` | Historique (10 derniers scans) |
+| `6` | Consulter et analyser un scan (UUID) |
+| `7` | Exporter un rapport (UUID, format `text`/`txt`/`json`/`html`, chemin neuf) |
+| `8` | Paramètres (`settings`) |
+| `9` | Diagnostic (`doctor`) |
+| `10` | Statut IA (NVIDIA) |
+| `0` (ou `q`, `quit`, `exit`, EOF) | Quitter |
 
-Remplacez `UUID` par le Scan ID affiché à la fin de chaque scan. Le rapport est
-créé uniquement si le chemin de sortie n'existe pas déjà.
+Un choix invalide affiche `Choix invalide. Entrez un nombre entre 0 et 10.`.
 
-`ro0t` sans sous-commande affiche l'aide publique et renvoie le code 0. Sur
-Windows PowerShell, mettez les listes de ports entre guillemets
-(`--ports "22,80,443"`).
+## `ro0t update`
 
-## Clés de configuration (`config.toml`)
-
-Stockées à côté de `roothacker.db` (surcharge possible via
-`RO0T_CLI_CONFIG_PATH`). Aucune clé API n'est stockée dans ce fichier.
-
-- `default_profile` : `quick` ou `standard`
-- `default_timeout_ms` : `1` à `30000`
-- `default_concurrency` : `1` à `64`
-- `ai_enabled` : `true` ou `false`
-- `ai_endpoint` : URL `https://` (ou `http://localhost` / `http://127.0.0.1` / `http://[::1]`)
-- `ai_model` : nom du modèle (ex. `meta/llama-3.1-8b-instruct`)
-- `auto_update` : `true` (défaut) ou `false` — autorise le lanceur npm à installer automatiquement une release plus récente au démarrage (`RO0T_NO_AUTO_UPDATE=1` équivaut à `false`)
+Aucune option. Exécute `curl` (timeout 10 s) sur `https://registry.npmjs.org/ro0t-cli/latest` (URL fixe). Informatif uniquement : n'installe rien, ne modifie rien. Messages : `ro0t <version> est à jour.`, version locale plus récente, ou version npm disponible avec `npm update -g ro0t-cli` et mention de l'auto-update. Nécessite `curl` (`la vérification nécessite curl, introuvable dans PATH`). L'auto-update du lanceur npm n'utilise pas `curl`.
 
 ## Limites du plan de scan
 
-- Cible active : adresse IP littérale loopback seulement (`127.0.0.0/8` ou `::1`).
+- Cible active : adresse IP littérale loopback seulement (`127.0.0.0/8` ou `::1`). Noms DNS et CIDR refusés comme cibles actives.
 - Ports TCP : `1-65535`, maximum 1 024 ports distincts.
 - Ports UDP : `1-65535`, maximum 64 ports distincts par lot.
 - Timeout : `1` à `30 000` millisecondes.
 - Concurrence : `1` à `64`.
-- `--yes` contourne uniquement la question interactive ; il ne contourne jamais
-  les contrôles de portée du moteur.
-- `ro0t update` et les appels réseau NVIDIA requièrent `curl` accessible dans `PATH`. La mise à jour automatique du lanceur npm utilise `fetch` (Node.js) et `tar`, sans `curl`.
-- La découverte active LAN, les paquets bruts (SYN/ACK/FIN/NULL/Xmas), la
-  capture de paquets et les bases CVE ne sont pas implémentés.
+- `--yes` contourne uniquement la question interactive ; il ne contourne jamais les contrôles de portée ou de bornes.
+- Découverte active LAN, multi-hôtes, paquets bruts (SYN/ACK/FIN/NULL/Xmas), capture de paquets, base CVE, traceroute et exploitation : non implémentés.
+- macOS non distribué.
+
+## Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `RO0T_CLI_CONFIG_PATH` | Chemin explicite de `config.toml` (CLI et lanceur npm) |
+| `RO0T_CLI_DB_PATH` | Chemin explicite de la base SQLite |
+| `NVIDIA_API_KEY` | Clé API pour `ai` (jamais persistée) |
+| `RO0T_NO_AUTO_UPDATE` | Désactive l'auto-update du lanceur npm (valeur autre que vide/`0`/`false`/`no`/`off`/`non`) |
+| `RO0T_DEBUG_UPDATE` | Active les journaux de diagnostic d'auto-update |
+| `RO0T_UPDATE_TIMEOUT_MS` | Timeout de vérification de l'auto-update (défaut 2500 ms) |
+| `RO0T_REGISTRY_URL` | Base du registre npm pour le lanceur (auto-update) |
+| `RO0T_RELEASES_URL` | Base des releases GitHub (installeur + auto-update ; manifeste et SHA-256 toujours vérifiés) |
+| `RUST_LOG` | Filtre de journalisation `tracing` |
+| `RO0T_TEST_BINARY`, `RO0T_TEST_PLATFORM`, `RO0T_TEST_ARCH` | Tests npm natifs uniquement |
+
+## Fichiers par défaut
+
+`config.toml` et `roothacker.db` sont stockés dans le répertoire de données utilisateur (`Ro0t_CLI`) : Windows `%LOCALAPPDATA%` (repli `%APPDATA%`), Linux `$XDG_DATA_HOME` absolu ou `~/.local/share`, macOS build local `~/Library/Application Support`, repli répertoire courant.

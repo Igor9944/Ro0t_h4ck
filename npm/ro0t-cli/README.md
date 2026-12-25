@@ -23,6 +23,10 @@ ro0t discover
 
 Node.js 18+ et npm sont requis. Pas de Rust, Cargo ou Docker.
 
+Guide d'utilisation complet (commandes, options, TUI, configuration, IA,
+dépannage) : [docs/GUIDE_UTILISATION.md](https://github.com/Igor9944/Ro0t_h4ck/blob/main/docs/GUIDE_UTILISATION.md).
+Référence CLI : [docs/CLI_REFERENCE.md](https://github.com/Igor9944/Ro0t_h4ck/blob/main/docs/CLI_REFERENCE.md).
+
 ## Installation et vérification
 
 L'installeur (`scripts/install.js`, lancé par `postinstall`) :
